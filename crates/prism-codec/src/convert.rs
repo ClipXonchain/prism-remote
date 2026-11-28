@@ -16,7 +16,7 @@ pub struct I420 {
 
 impl I420 {
     pub fn resize(&mut self, width: usize, height: usize) {
-        assert!(width % 2 == 0 && height % 2 == 0, "I420 dimensions must be even");
+        assert!(width.is_multiple_of(2) && height.is_multiple_of(2), "I420 dimensions must be even");
         if self.width != width || self.height != height {
             self.width = width;
             self.height = height;
@@ -126,9 +126,7 @@ fn convert_band(src: &Source<'_>, dw: usize, dh: usize, row0: usize, y: &mut [u8
         let p01 = sy * stride + sx1 * 4;
         let p10 = sy1 * stride + sx * 4;
         let p11 = sy1 * stride + sx1 * 4;
-        let avg = |c: usize| {
-            (data[p00 + c] as i32 + data[p01 + c] as i32 + data[p10 + c] as i32 + data[p11 + c] as i32 + 2) >> 2
-        };
+        let avg = |c: usize| (data[p00 + c] as i32 + data[p01 + c] as i32 + data[p10 + c] as i32 + data[p11 + c] as i32 + 2) >> 2;
         (avg(ri), avg(1), avg(bi))
     };
 

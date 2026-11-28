@@ -43,12 +43,7 @@ fn monitors() -> Result<Vec<xcap::Monitor>> {
 }
 
 fn rect_of(m: &xcap::Monitor) -> DisplayRect {
-    DisplayRect {
-        x: m.x().unwrap_or(0),
-        y: m.y().unwrap_or(0),
-        width: m.width().unwrap_or(0),
-        height: m.height().unwrap_or(0),
-    }
+    DisplayRect { x: m.x().unwrap_or(0), y: m.y().unwrap_or(0), width: m.width().unwrap_or(0), height: m.height().unwrap_or(0) }
 }
 
 /// Lists the displays that can be streamed.
@@ -58,16 +53,8 @@ pub fn displays() -> Result<Vec<(DisplayInfo, DisplayRect)>> {
         .enumerate()
         .map(|(i, m)| {
             let rect = rect_of(m);
-            let name = m
-                .friendly_name()
-                .ok()
-                .filter(|s| !s.trim().is_empty())
-                .or_else(|| m.name().ok())
-                .unwrap_or_else(|| format!("Display {}", i + 1));
-            (
-                DisplayInfo { index: i as u32, name, width: rect.width, height: rect.height, primary: m.is_primary().unwrap_or(false) },
-                rect,
-            )
+            let name = m.friendly_name().ok().filter(|s| !s.trim().is_empty()).or_else(|| m.name().ok()).unwrap_or_else(|| format!("Display {}", i + 1));
+            (DisplayInfo { index: i as u32, name, width: rect.width, height: rect.height, primary: m.is_primary().unwrap_or(false) }, rect)
         })
         .collect())
 }
@@ -90,10 +77,7 @@ fn owner() -> &'static mpsc::Sender<Cmd> {
     static OWNER: OnceLock<mpsc::Sender<Cmd>> = OnceLock::new();
     OWNER.get_or_init(|| {
         let (tx, rx) = mpsc::channel::<Cmd>();
-        std::thread::Builder::new()
-            .name("prism-capture-owner".into())
-            .spawn(move || owner_loop(rx))
-            .expect("spawn capture owner");
+        std::thread::Builder::new().name("prism-capture-owner".into()).spawn(move || owner_loop(rx)).expect("spawn capture owner");
         tx
     })
 }
@@ -103,6 +87,8 @@ fn owner_loop(rx: Receiver<Cmd>) {
     while let Ok(cmd) = rx.recv() {
         match cmd {
             Cmd::Acquire { display, reply } => {
+                // Creating a recorder can fail, so the entry API doesn't fit here.
+                #[allow(clippy::map_entry)]
                 let result = (|| -> Result<(FrameRx, DisplayRect)> {
                     if !entries.contains_key(&display) {
                         let list = monitors()?;

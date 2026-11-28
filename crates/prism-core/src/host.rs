@@ -19,7 +19,7 @@ use parking_lot::Mutex;
 use serde::Serialize;
 use tokio::sync::{broadcast, mpsc};
 
-use prism_codec::{fit_dimensions, suggested_bitrate, to_i420, EncoderSettings, I420, OpenH264Encoder, PixelOrder, Source, VideoEncoder};
+use prism_codec::{fit_dimensions, suggested_bitrate, to_i420, EncoderSettings, OpenH264Encoder, PixelOrder, Source, VideoEncoder, I420};
 use prism_platform::{Capture, DisplayRect, Injector, NextFrame};
 use prism_proto::{ClientMsg, HostMsg, InputEvent, Os, Quality, StreamSettings, VideoHeader, AUTH_SLOTS, PROTOCOL_VERSION};
 
@@ -141,11 +141,7 @@ impl Host {
             self.stop();
             return Ok(());
         }
-        let reusable = self
-            .endpoint
-            .lock()
-            .clone()
-            .filter(|ep| ep.local_addr().map(|a| a.port()).ok() == Some(settings.port));
+        let reusable = self.endpoint.lock().clone().filter(|ep| ep.local_addr().map(|a| a.port()).ok() == Some(settings.port));
         let endpoint = match reusable {
             Some(ep) => {
                 if let Some(task) = self.rendezvous.lock().take() {
@@ -595,12 +591,8 @@ impl Host {
             other => bail!("expected Settings, got {other:?}"),
         };
 
-        let shared = Arc::new(Shared {
-            settings: Mutex::new(settings),
-            generation: AtomicU64::new(1),
-            keyframe: AtomicBool::new(true),
-            stop: AtomicBool::new(false),
-        });
+        let shared =
+            Arc::new(Shared { settings: Mutex::new(settings), generation: AtomicU64::new(1), keyframe: AtomicBool::new(true), stop: AtomicBool::new(false) });
 
         // Outgoing control messages are funnelled through one writer task.
         let (out_tx, mut out_rx) = mpsc::unbounded_channel::<HostMsg>();
@@ -630,9 +622,7 @@ impl Host {
         let first_rect = displays.get(settings.display as usize).or(displays.first()).map(|(_, r)| *r).unwrap_or_default();
         let input_out = out_tx.clone();
         let host_name = self.store.device_name();
-        let input_thread = std::thread::Builder::new()
-            .name("prism-input".into())
-            .spawn(move || input_loop(input_rx, first_rect, input_out, host_name))?;
+        let input_thread = std::thread::Builder::new().name("prism-input".into()).spawn(move || input_loop(input_rx, first_rect, input_out, host_name))?;
         let _ = input_tx.send(InputCmd::Swap(settings.swap_ctrl_cmd));
 
         // Clipboard thread.
@@ -640,7 +630,11 @@ impl Host {
         let clipboard_thread = if self.store.settings().sync_clipboard {
             let out = out_tx.clone();
             let shared = shared.clone();
-            Some(std::thread::Builder::new().name("prism-clipboard".into()).spawn(move || clipboard_loop(clip_rx, shared, move |t| out.send(HostMsg::Clipboard(t)).is_ok()))?)
+            Some(
+                std::thread::Builder::new()
+                    .name("prism-clipboard".into())
+                    .spawn(move || clipboard_loop(clip_rx, shared, move |t| out.send(HostMsg::Clipboard(t)).is_ok()))?,
+            )
         } else {
             None
         };
@@ -675,11 +669,8 @@ impl Host {
                     if !can_control && last_control_check.elapsed() > Duration::from_secs(5) {
                         last_control_check = Instant::now();
                         can_control = prism_platform::permissions().accessibility;
-                        let _ = out_tx.send(HostMsg::Notice(if can_control {
-                            "Control is now allowed on the Mac.".to_string()
-                        } else {
-                            control_notice.clone()
-                        }));
+                        let _ =
+                            out_tx.send(HostMsg::Notice(if can_control { "Control is now allowed on the Mac.".to_string() } else { control_notice.clone() }));
                     }
                     if shared.settings.lock().allow_input && !self.input_blocked.load(Ordering::Relaxed) {
                         let _ = input_tx.send(InputCmd::Event(ev));
@@ -951,4 +942,3 @@ impl Drop for Host {
         }
     }
 }
-

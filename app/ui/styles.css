@@ -300,13 +300,13 @@ html.mac .wincontrols { display: none; }
 .switch input:focus-visible + span { box-shadow: 0 0 0 3px var(--accent-ring); }
 
 /* ---------- Live session banner ---------- */
-.live {
+.banner {
   display: flex; align-items: center; gap: 14px; padding: 14px 16px 14px 18px; border-radius: var(--r-lg); flex-wrap: wrap;
   background: var(--surface-strong); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); box-shadow: var(--shadow-md);
 }
-.live .who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.live .who b { font-weight: 600; display: flex; align-items: center; gap: 8px; }
-.live .who small { color: var(--ink-2); font-size: 12.5px; }
+.banner .who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.banner .who b { font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.banner .who small { color: var(--ink-2); font-size: 12.5px; }
 .avatar {
   width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; flex: none;
   font: 600 14px var(--font-display); color: var(--accent); background: var(--accent-soft);
@@ -516,4 +516,4 @@ html.mac .wincontrols { display: none; }
 .mono { font-family: var(--mono); }
 .route { font-size: 11.5px; font-weight: 500; padding: 2px 7px; border-radius: 6px; background: var(--surface-sunken); border: 1px solid var(--hairline); color: var(--ink-2); margin-left: 6px; }
 .route.relay { color: var(--warn); background: var(--warn-soft); border-color: transparent; }
-.live.warn { border-color: color-mix(in srgb, var(--bad) 35%, transparent); }
+.banner.warn { border-color: color-mix(in srgb, var(--bad) 35%, transparent); }

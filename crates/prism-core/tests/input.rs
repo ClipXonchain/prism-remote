@@ -13,16 +13,27 @@ use tokio_tungstenite::tungstenite::Message;
 #[cfg(windows)]
 fn cursor() -> (i32, i32) {
     #[repr(C)]
-    struct P { x: i32, y: i32 }
-    extern "system" { fn GetCursorPos(p: *mut P) -> i32; fn SetProcessDPIAware() -> i32; }
+    struct P {
+        x: i32,
+        y: i32,
+    }
+    extern "system" {
+        fn GetCursorPos(p: *mut P) -> i32;
+        fn SetProcessDPIAware() -> i32;
+    }
     let mut p = P { x: 0, y: 0 };
-    unsafe { SetProcessDPIAware(); GetCursorPos(&mut p) };
+    unsafe {
+        SetProcessDPIAware();
+        GetCursorPos(&mut p)
+    };
     (p.x, p.y)
 }
 
 #[cfg(windows)]
 fn set_cursor(x: i32, y: i32) {
-    extern "system" { fn SetCursorPos(x: i32, y: i32) -> i32; }
+    extern "system" {
+        fn SetCursorPos(x: i32, y: i32) -> i32;
+    }
     unsafe { SetCursorPos(x, y) };
 }
 
@@ -37,7 +48,11 @@ async fn viewer_input_moves_host_cursor() {
         let dir = std::env::temp_dir().join(format!("prism-input-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let s = Store::open(dir).unwrap();
-        s.update_settings(|s| { s.port = port; s.sync_clipboard = false; }).unwrap();
+        s.update_settings(|s| {
+            s.port = port;
+            s.sync_clipboard = false;
+        })
+        .unwrap();
         std::sync::Arc::new(s)
     };
     let (events, mut rx) = broadcast::channel(64);
@@ -57,7 +72,9 @@ async fn viewer_input_moves_host_cursor() {
     let (mut ws, _) = tokio_tungstenite::connect_async(&info.ws_url).await.unwrap();
     // Wait for the first frame so the session is fully up.
     loop {
-        if let Some(Ok(Message::Binary(_))) = ws.next().await { break; }
+        if let Some(Ok(Message::Binary(_))) = ws.next().await {
+            break;
+        }
     }
     let before = cursor();
     // If the OS refuses injection (anti-cheat / elevated window in front),

@@ -137,6 +137,8 @@ impl AsyncUdpSocket for TunnelSocket {
         Ok(())
     }
 
+    // RecvMeta is #[non_exhaustive], so it can't be built with a struct literal.
+    #[allow(clippy::field_reassign_with_default)]
     fn poll_recv(&self, cx: &mut Context, bufs: &mut [IoSliceMut<'_>], meta: &mut [RecvMeta]) -> Poll<io::Result<usize>> {
         let mut inbox = self.inbox.lock();
         if inbox.is_empty() {

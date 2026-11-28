@@ -138,11 +138,8 @@ async fn update_settings(state: State<'_, AppState>, patch: SettingsPatch) -> Re
             return Err("A permanent password needs at least 8 characters.".into());
         }
     }
-    let restart_needed = patch.port.is_some()
-        || patch.hosting_enabled.is_some()
-        || patch.discoverable.is_some()
-        || patch.device_name.is_some()
-        || patch.relay_server.is_some();
+    let restart_needed =
+        patch.port.is_some() || patch.hosting_enabled.is_some() || patch.discoverable.is_some() || patch.device_name.is_some() || patch.relay_server.is_some();
     let power_changed = patch.keep_awake.is_some();
     let s = state
         .core

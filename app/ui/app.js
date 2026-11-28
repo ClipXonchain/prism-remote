@@ -29,7 +29,7 @@ const state = {
 const osLabel = (os) => ({ windows: "Windows", macos: "macOS", linux: "Linux" }[os] || "Device");
 const osIcon = (os) => (os === "macos" ? "laptop" : "monitor");
 const prettyId = (id) => String(id || "").replace(/\D/g, "").replace(/(\d{3})(?=\d)/g, "$1 ");
-const initials = (n) => (n || "?").split(/[\s\-_'’]+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("") || "?";
+const initials = (n) => (n || "?").split(/[\s\-_]+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("") || "?";
 
 function ago(ts) {
   const s = Math.max(0, Date.now() / 1000 - ts);

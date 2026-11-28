@@ -26,10 +26,7 @@ fn worker() -> &'static mpsc::Sender<AwakeMode> {
     static TX: OnceLock<mpsc::Sender<AwakeMode>> = OnceLock::new();
     TX.get_or_init(|| {
         let (tx, rx) = mpsc::channel::<AwakeMode>();
-        std::thread::Builder::new()
-            .name("prism-power".into())
-            .spawn(move || imp::run(rx))
-            .expect("spawn power thread");
+        std::thread::Builder::new().name("prism-power".into()).spawn(move || imp::run(rx)).expect("spawn power thread");
         tx
     })
 }

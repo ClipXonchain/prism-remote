@@ -12,7 +12,14 @@ fn pipeline_cost_1080p() {
     let (dw, dh) = fit_dimensions(sw, sh, 1920, 1200);
     let mut img = I420::default();
     img.resize(dw, dh);
-    let mut enc = OpenH264Encoder::new(EncoderSettings { width: dw as u32, height: dh as u32, fps: 60, bitrate_bps: suggested_bitrate(dw as u32, dh as u32, 60, 0.08), fast: true }).unwrap();
+    let mut enc = OpenH264Encoder::new(EncoderSettings {
+        width: dw as u32,
+        height: dh as u32,
+        fps: 60,
+        bitrate_bps: suggested_bitrate(dw as u32, dh as u32, 60, 0.08),
+        fast: true,
+    })
+    .unwrap();
     let (mut t_conv, mut t_enc, mut bytes) = (0f64, 0f64, 0usize);
     let n = 120;
     for f in 0..n {

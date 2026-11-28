@@ -31,16 +31,40 @@ pub enum CoreEvent {
     HostStatus(HostStatus),
     PasswordChanged,
     IncomingStarted(host::ActiveInfo),
-    IncomingEnded { session_id: u64, reason: String },
-    AuthFailed { addr: String, peer_name: String, attempts_left: u32 },
+    IncomingEnded {
+        session_id: u64,
+        reason: String,
+    },
+    AuthFailed {
+        addr: String,
+        peer_name: String,
+        attempts_left: u32,
+    },
     /// Someone entered the right one-time password; the local user decides.
-    IncomingRequest { request_id: u64, peer_name: String, peer_os: String, addr: String },
-    IncomingRequestClosed { request_id: u64 },
+    IncomingRequest {
+        request_id: u64,
+        peer_name: String,
+        peer_os: String,
+        addr: String,
+    },
+    IncomingRequestClosed {
+        request_id: u64,
+    },
     /// The target didn't answer; a Wake-on-LAN packet was sent and Prism keeps retrying.
-    Waking { target: String },
-    OutgoingStarted { session_id: u64, peer_name: String },
-    OutgoingEnded { session_id: u64, reason: String },
-    Peers { peers: Vec<Peer> },
+    Waking {
+        target: String,
+    },
+    OutgoingStarted {
+        session_id: u64,
+        peer_name: String,
+    },
+    OutgoingEnded {
+        session_id: u64,
+        reason: String,
+    },
+    Peers {
+        peers: Vec<Peer>,
+    },
 }
 
 /// One-time OS setup (DPI awareness on Windows). [`Core::new`] calls it.

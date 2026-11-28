@@ -146,7 +146,7 @@ impl ClientCertVerifier for AnyDeviceCert {
     }
 }
 
-fn load_or_create_identity(data: &PathBuf) -> Result<(Vec<u8>, Vec<u8>)> {
+fn load_or_create_identity(data: &std::path::Path) -> Result<(Vec<u8>, Vec<u8>)> {
     let (c, k) = (data.join("server.cert.der"), data.join("server.key.der"));
     if let (Ok(cert), Ok(key)) = (std::fs::read(&c), std::fs::read(&k)) {
         return Ok((cert, key));
@@ -278,7 +278,12 @@ async fn viewer_session(state: Arc<State>, conn: quinn::Connection, mut send: qu
         })
     };
     let Some((host_public, host_lan)) = found else {
-        return reply_and_close(&conn, &mut send, &ServerMsg::NotFound { reason: "That device isn't online. Make sure Prism is running on it with the same connection server.".into() }).await;
+        return reply_and_close(
+            &conn,
+            &mut send,
+            &ServerMsg::NotFound { reason: "That device isn't online. Make sure Prism is running on it with the same connection server.".into() },
+        )
+        .await;
     };
     state.sessions.lock().insert(session, Session { host_id: id.clone(), viewer_conn: conn.stable_id(), viewer_public, created: Instant::now() });
     write_msg(&mut send, &ServerMsg::Peer { session, host_public, host_lan, viewer_public }).await?;
@@ -351,7 +356,6 @@ async fn pipe(from: &mut quinn::RecvStream, to: &mut quinn::SendStream) -> Resul
     Ok(())
 }
 
-
 /// A running connection server.
 pub struct Server {
     pub addr: SocketAddr,
@@ -364,8 +368,7 @@ impl Server {
     /// Binds `listen`, loads (or creates) the identity in `data`, and starts serving.
     pub async fn start(listen: SocketAddr, data: PathBuf) -> Result<Self> {
         std::fs::create_dir_all(&data)?;
-        let owners: HashMap<String, String> =
-            std::fs::read(data.join("owners.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let owners: HashMap<String, String> = std::fs::read(data.join("owners.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         let (cert, key) = load_or_create_identity(&data)?;
         let fingerprint = hex::encode(Sha256::digest(&cert));
         let endpoint = quinn::Endpoint::server(server_config(cert, key)?, listen)?;

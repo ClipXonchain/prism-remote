@@ -98,10 +98,8 @@ pub async fn resolve_server(server: &str) -> Result<SocketAddr> {
     } else {
         format!("{server}:{}", prism_proto::rdv::DEFAULT_PORT)
     };
-    let found = tokio::net::lookup_host(with_port.as_str())
-        .await
-        .with_context(|| format!("Couldn't find the connection server “{server}”"))?
-        .find(|a| a.is_ipv4());
+    let found =
+        tokio::net::lookup_host(with_port.as_str()).await.with_context(|| format!("Couldn't find the connection server “{server}”"))?.find(|a| a.is_ipv4());
     found.ok_or_else(|| anyhow!("The connection server “{server}” has no IPv4 address"))
 }
 
@@ -199,9 +197,7 @@ impl Viewers {
             Target::Address(_) => None,
         };
         let hist = self.store.history();
-        let from_history = hist.iter().find(|h| {
-            h.peer_mac.is_some() && (h.target == target || (id.is_some() && h.peer_id.as_deref() == id.as_deref()))
-        });
+        let from_history = hist.iter().find(|h| h.peer_mac.is_some() && (h.target == target || (id.is_some() && h.peer_id.as_deref() == id.as_deref())));
         if let Some(h) = from_history {
             let ip = h.peer_addr.as_deref().and_then(|a| a.parse::<SocketAddr>().ok()).map(|a| a.ip());
             return Some((h.peer_mac.clone()?, ip));
@@ -304,11 +300,14 @@ impl Viewers {
         let server_addr = resolve_server(server).await.map_err(|e| unreachable(format!("{e:#}")))?;
         let mut endpoint = quinn::Endpoint::client(SocketAddr::from(([0, 0, 0, 0], 0)))?;
         endpoint.set_default_client_config(client_config()?);
-        let rdv = match tokio::time::timeout(Duration::from_secs(8), endpoint.connect_with(crate::security::rdv_client_config(None)?, server_addr, "prism-server")?).await {
-            Ok(Ok(c)) => c,
-            Ok(Err(e)) => return Err(unreachable(format!("Couldn't reach the connection server {server}: {e}"))),
-            Err(_) => return Err(unreachable(format!("The connection server {server} didn't answer. Check the address in Settings › Connections."))),
-        };
+        let rdv =
+            match tokio::time::timeout(Duration::from_secs(8), endpoint.connect_with(crate::security::rdv_client_config(None)?, server_addr, "prism-server")?)
+                .await
+            {
+                Ok(Ok(c)) => c,
+                Ok(Err(e)) => return Err(unreachable(format!("Couldn't reach the connection server {server}: {e}"))),
+                Err(_) => return Err(unreachable(format!("The connection server {server} didn't answer. Check the address in Settings › Connections."))),
+            };
         let (mut send, mut recv) = rdv.open_bi().await?;
         write_msg(&mut send, &RdvClient::Lookup { version: VERSION, id: id.to_string() }).await?;
         let (session, host_public, host_lan, viewer_public) = match read_msg::<RdvServer>(&mut recv).await? {
@@ -420,7 +419,18 @@ impl Viewers {
                     break;
                 }
                 HostMsg::AuthResult { ok: false, reason } => {
-                    self.history(Direction::Outgoing, &peer_name, peer_os, target, Some(peer_id.clone()), now_secs(), 0, false, reason.clone(), (peer_mac.clone(), Some(address.clone())));
+                    self.history(
+                        Direction::Outgoing,
+                        &peer_name,
+                        peer_os,
+                        target,
+                        Some(peer_id.clone()),
+                        now_secs(),
+                        0,
+                        false,
+                        reason.clone(),
+                        (peer_mac.clone(), Some(address.clone())),
+                    );
                     bail!(reason.unwrap_or_else(|| "Authentication failed".into()));
                 }
                 HostMsg::Bye { reason } => bail!(reason),
@@ -480,7 +490,18 @@ impl Viewers {
             me.sessions.lock().remove(&session_id);
             // A relayed address is the server's, not the device's: don't remember it.
             let remote = (route_owned != "relay").then(|| conn.remote_address().to_string());
-            me.history(Direction::Outgoing, &peer_name, peer_os, &target, Some(peer_id), started_at, started.elapsed().as_secs(), true, None, (peer_mac, remote));
+            me.history(
+                Direction::Outgoing,
+                &peer_name,
+                peer_os,
+                &target,
+                Some(peer_id),
+                started_at,
+                started.elapsed().as_secs(),
+                true,
+                None,
+                (peer_mac, remote),
+            );
             let _ = me.events.send(CoreEvent::OutgoingEnded { session_id, reason });
         });
         Ok(info)
@@ -516,7 +537,8 @@ impl Viewers {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+// ErrorResponse (the WebSocket handshake rejection) is large by design.
+#[allow(clippy::too_many_arguments, clippy::result_large_err)]
 async fn bridge(
     store: &Arc<Store>,
     conn: quinn::Connection,

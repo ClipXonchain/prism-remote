@@ -93,10 +93,9 @@ pub fn rdv_client_config(identity: Option<(&[u8], &[u8])>) -> Result<quinn::Clie
         .dangerous()
         .with_custom_certificate_verifier(Arc::new(PeerKeyVerifier(provider)));
     let mut tls = match identity {
-        Some((cert, key)) => builder.with_client_auth_cert(
-            vec![CertificateDer::from(cert.to_vec())],
-            PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key.to_vec())),
-        )?,
+        Some((cert, key)) => {
+            builder.with_client_auth_cert(vec![CertificateDer::from(cert.to_vec())], PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key.to_vec())))?
+        }
         None => builder.with_no_client_auth(),
     };
     tls.alpn_protocols = vec![prism_proto::rdv::ALPN.to_vec()];
@@ -131,21 +130,11 @@ impl ServerCertVerifier for PeerKeyVerifier {
         Ok(ServerCertVerified::assertion())
     }
 
-    fn verify_tls12_signature(
-        &self,
-        message: &[u8],
-        cert: &CertificateDer<'_>,
-        dss: &DigitallySignedStruct,
-    ) -> Result<HandshakeSignatureValid, rustls::Error> {
+    fn verify_tls12_signature(&self, message: &[u8], cert: &CertificateDer<'_>, dss: &DigitallySignedStruct) -> Result<HandshakeSignatureValid, rustls::Error> {
         verify_tls12_signature(message, cert, dss, &self.0.signature_verification_algorithms)
     }
 
-    fn verify_tls13_signature(
-        &self,
-        message: &[u8],
-        cert: &CertificateDer<'_>,
-        dss: &DigitallySignedStruct,
-    ) -> Result<HandshakeSignatureValid, rustls::Error> {
+    fn verify_tls13_signature(&self, message: &[u8], cert: &CertificateDer<'_>, dss: &DigitallySignedStruct) -> Result<HandshakeSignatureValid, rustls::Error> {
         verify_tls13_signature(message, cert, dss, &self.0.signature_verification_algorithms)
     }
 
@@ -157,9 +146,7 @@ impl ServerCertVerifier for PeerKeyVerifier {
 /// Fingerprint of the certificate the remote side presented.
 pub fn peer_fingerprint(conn: &quinn::Connection) -> Result<[u8; 32]> {
     let identity = conn.peer_identity().ok_or_else(|| anyhow!("peer presented no certificate"))?;
-    let certs = identity
-        .downcast::<Vec<CertificateDer<'static>>>()
-        .map_err(|_| anyhow!("unexpected peer identity type"))?;
+    let certs = identity.downcast::<Vec<CertificateDer<'static>>>().map_err(|_| anyhow!("unexpected peer identity type"))?;
     let first = certs.first().ok_or_else(|| anyhow!("empty certificate chain"))?;
     Ok(fingerprint(first.as_ref()))
 }

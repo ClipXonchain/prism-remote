@@ -1,0 +1,46 @@
+# Changelog
+
+All notable changes to Prism are listed here. Versions follow [Semantic Versioning](https://semver.org).
+
+## Unreleased
+
+### Fixed
+- The status dot during a live session was drawn as a large purple blob.
+- Avatars for names with an apostrophe (for example "Maya's MacBook Pro") showed the wrong initials.
+
+## 0.2.1
+
+### Added
+- **macOS:** Prism asks for Accessibility access at launch and when someone connects, and shows a warning on its home screen until it's granted.
+- **Windows:** Prism detects when Windows blocks remote input (administrator windows, the lock screen, UAC prompts, kernel anti-cheat) and tells the viewer why, then confirms when control works again.
+- Problems stay on screen in the session window instead of disappearing after a few seconds.
+
+## 0.2.0
+
+### Added
+- **Connect from anywhere:** the self-hosted connection server `prism-server` lets devices connect by ID over the internet with no port forwarding. Sessions run peer-to-peer through UDP hole punching when possible, and through an end-to-end encrypted relay when not.
+- IDs are tied to the certificate of the device that first registered them.
+- *Settings → Connections → Connection server*, with live status. The session window shows **Direct** or **Relay**.
+- Prebuilt server downloads for Linux x64, Linux arm64 and Windows, plus a Dockerfile and a systemd unit.
+
+### Fixed
+- Changing connection settings could fail with "Port 47800 is unavailable".
+
+## 0.1.1
+
+### Fixed
+- **Unattended access with a permanent password always failed with "wrong password".**
+
+### Changed
+- Permanent passwords are case-sensitive.
+- A wrong password now says how many attempts are left, and a blocked viewer is told when it can retry.
+- The password handshake changed (protocol v2), so both devices need 0.1.1 or later.
+
+## 0.1.0
+
+First release.
+
+- Windows and macOS host and viewer with low-latency H.264 over QUIC.
+- TLS 1.3 encryption, SPAKE2 passwords, an approval prompt and unattended access.
+- Ctrl ⇄ ⌘ swap, clipboard sync, multi-monitor, view-only mode, screenshot and full screen.
+- LAN discovery, tray mode, keep-awake, screen wake and Wake-on-LAN.

@@ -90,13 +90,7 @@ pub struct StreamSettings {
 
 impl Default for StreamSettings {
     fn default() -> Self {
-        Self {
-            display: 0,
-            max_fps: 60,
-            quality: Quality::Balanced,
-            swap_ctrl_cmd: false,
-            allow_input: true,
-        }
+        Self { display: 0, max_fps: 60, quality: Quality::Balanced, swap_ctrl_cmd: false, allow_input: true }
     }
 }
 
@@ -112,12 +106,24 @@ pub enum MouseButton {
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub enum InputEvent {
     /// Absolute position, normalised to `0.0..=1.0` over the streamed display.
-    MouseMove { x: f32, y: f32 },
-    MouseButton { button: MouseButton, down: bool },
+    MouseMove {
+        x: f32,
+        y: f32,
+    },
+    MouseButton {
+        button: MouseButton,
+        down: bool,
+    },
     /// Scroll delta in pixels; positive `dy` scrolls content down.
-    Wheel { dx: f32, dy: f32 },
+    Wheel {
+        dx: f32,
+        dy: f32,
+    },
     /// `code` is a W3C `KeyboardEvent.code` value (physical key), e.g. `"KeyA"`.
-    Key { code: String, down: bool },
+    Key {
+        code: String,
+        down: bool,
+    },
     /// Release every key and button the host believes is held.
     ReleaseAll,
     /// Open the host's task manager (Ctrl+Shift+Esc on Windows, the Force
@@ -128,7 +134,11 @@ pub enum InputEvent {
 /// Messages sent from the viewer to the host on the control stream.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub enum ClientMsg {
-    Hello { version: u16, os: Os, name: String },
+    Hello {
+        version: u16,
+        os: Os,
+        name: String,
+    },
     /// One SPAKE2 message per password slot (see [`AUTH_SLOTS`]). The
     /// password itself never crosses the wire, and a recorded handshake
     /// can't be brute-forced offline.
@@ -139,7 +149,9 @@ pub enum ClientMsg {
     Input(InputEvent),
     RequestKeyframe,
     Clipboard(String),
-    Ping { t_us: u64 },
+    Ping {
+        t_us: u64,
+    },
     Bye,
 }
 
@@ -147,19 +159,36 @@ pub enum ClientMsg {
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub enum HostMsg {
     /// `mac` lets the viewer wake this host with Wake-on-LAN later.
-    Hello { version: u16, os: Os, name: String, id: String, mac: Option<String> },
+    Hello {
+        version: u16,
+        os: Os,
+        name: String,
+        id: String,
+        mac: Option<String>,
+    },
     /// One SPAKE2 message per password the host accepts (one-time and,
     /// optionally, a permanent password for unattended access).
     AuthSpake(Vec<Vec<u8>>),
     /// HMAC proving the host derived the matching key (mutual authentication).
     AuthConfirm(Vec<u8>),
-    AuthResult { ok: bool, reason: Option<String> },
+    AuthResult {
+        ok: bool,
+        reason: Option<String>,
+    },
     Displays(Vec<DisplayInfo>),
-    VideoFormat { width: u32, height: u32, display: u32 },
+    VideoFormat {
+        width: u32,
+        height: u32,
+        display: u32,
+    },
     Clipboard(String),
-    Pong { t_us: u64 },
+    Pong {
+        t_us: u64,
+    },
     Notice(String),
-    Bye { reason: String },
+    Bye {
+        reason: String,
+    },
 }
 
 pub fn encode<T: Serialize>(msg: &T) -> anyhow::Result<Vec<u8>> {
@@ -250,16 +279,33 @@ pub mod rdv {
 
     #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
     pub enum ServerMsg {
-        Registered { public: SocketAddr },
-        Rejected { reason: String },
+        Registered {
+            public: SocketAddr,
+        },
+        Rejected {
+            reason: String,
+        },
         /// Answer to `Lookup`.
-        Peer { session: u64, host_public: SocketAddr, host_lan: Vec<SocketAddr>, viewer_public: SocketAddr },
-        NotFound { reason: String },
+        Peer {
+            session: u64,
+            host_public: SocketAddr,
+            host_lan: Vec<SocketAddr>,
+            viewer_public: SocketAddr,
+        },
+        NotFound {
+            reason: String,
+        },
         /// To a host: a viewer is about to connect from this address; send
         /// packets toward it so the host's NAT lets the viewer in.
-        Punch { session: u64, viewer_public: SocketAddr },
+        Punch {
+            session: u64,
+            viewer_public: SocketAddr,
+        },
         /// First message on a relay stream the server opens to a host.
-        RelayIncoming { session: u64, viewer_public: SocketAddr },
+        RelayIncoming {
+            session: u64,
+            viewer_public: SocketAddr,
+        },
     }
 }
 

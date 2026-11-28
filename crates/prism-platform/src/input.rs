@@ -44,14 +44,7 @@ fn key_button(k: MouseButtonKey) -> MouseButton {
 
 impl Injector {
     pub fn new(rect: DisplayRect) -> anyhow::Result<Self> {
-        Ok(Self {
-            imp: imp::Backend::new()?,
-            rect,
-            swap_ctrl_meta: false,
-            held_keys: HashSet::new(),
-            held_buttons: HashSet::new(),
-            wheel_rem: (0.0, 0.0),
-        })
+        Ok(Self { imp: imp::Backend::new()?, rect, swap_ctrl_meta: false, held_keys: HashSet::new(), held_buttons: HashSet::new(), wheel_rem: (0.0, 0.0) })
     }
 
     pub fn set_target(&mut self, rect: DisplayRect) {
@@ -114,8 +107,7 @@ impl Injector {
             InputEvent::ReleaseAll => self.release_all(),
             InputEvent::TaskManager => {
                 self.release_all();
-                let chord: &[&str] =
-                    if cfg!(target_os = "macos") { &["MetaLeft", "AltLeft", "Escape"] } else { &["ControlLeft", "ShiftLeft", "Escape"] };
+                let chord: &[&str] = if cfg!(target_os = "macos") { &["MetaLeft", "AltLeft", "Escape"] } else { &["ControlLeft", "ShiftLeft", "Escape"] };
                 for code in chord {
                     if let Some(m) = keymap::lookup(code) {
                         self.imp.key(code, &m, true);
@@ -185,12 +177,7 @@ mod imp {
         }
 
         fn mouse(dx: i32, dy: i32, data: i32, flags: MOUSE_EVENT_FLAGS) -> INPUT {
-            INPUT {
-                r#type: INPUT_MOUSE,
-                Anonymous: INPUT_0 {
-                    mi: MOUSEINPUT { dx, dy, mouseData: data as u32, dwFlags: flags, time: 0, dwExtraInfo: 0 },
-                },
-            }
+            INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi: MOUSEINPUT { dx, dy, mouseData: data as u32, dwFlags: flags, time: 0, dwExtraInfo: 0 } } }
         }
 
         pub fn mouse_move(&mut self, x: f64, y: f64) {
@@ -255,9 +242,7 @@ mod imp {
             }
             let input = INPUT {
                 r#type: INPUT_KEYBOARD,
-                Anonymous: INPUT_0 {
-                    ki: KEYBDINPUT { wVk: VIRTUAL_KEY(0), wScan: m.win_scan, dwFlags: flags, time: 0, dwExtraInfo: 0 },
-                },
+                Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VIRTUAL_KEY(0), wScan: m.win_scan, dwFlags: flags, time: 0, dwExtraInfo: 0 } },
             };
             self.send(&[input]);
         }
@@ -268,9 +253,7 @@ mod imp {
 mod imp {
     use std::time::{Duration, Instant};
 
-    use core_graphics::event::{
-        CGEvent, CGEventFlags, CGEventTapLocation, CGEventType, CGMouseButton, EventField, ScrollEventUnit,
-    };
+    use core_graphics::event::{CGEvent, CGEventFlags, CGEventTapLocation, CGEventType, CGMouseButton, EventField, ScrollEventUnit};
     use core_graphics::event_source::{CGEventSource, CGEventSourceStateID};
     use core_graphics::geometry::CGPoint;
     use prism_proto::MouseButton;

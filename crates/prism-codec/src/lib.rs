@@ -14,13 +14,13 @@ use std::time::Instant;
 
 use anyhow::{Context, Result};
 use openh264::encoder::{
-    BitRate, Complexity, Encoder, EncoderConfig, FrameRate, FrameType, IntraFramePeriod, Profile, QpRange,
-    RateControlMode, SpsPpsStrategy, UsageType, VuiConfig,
+    BitRate, Complexity, Encoder, EncoderConfig, FrameRate, FrameType, IntraFramePeriod, Profile, QpRange, RateControlMode, SpsPpsStrategy, UsageType,
+    VuiConfig,
 };
 use openh264::formats::YUVSlices;
 use openh264::OpenH264API;
 
-pub use convert::{fit_dimensions, to_i420, I420, PixelOrder, Source};
+pub use convert::{fit_dimensions, to_i420, PixelOrder, Source, I420};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct EncoderSettings {
@@ -95,11 +95,7 @@ impl VideoEncoder for OpenH264Encoder {
         if data.is_empty() {
             return Ok(None);
         }
-        Ok(Some(EncodedFrame {
-            data,
-            keyframe: matches!(frame_type, FrameType::IDR | FrameType::I),
-            encode_ms: started.elapsed().as_secs_f32() * 1000.0,
-        }))
+        Ok(Some(EncodedFrame { data, keyframe: matches!(frame_type, FrameType::IDR | FrameType::I), encode_ms: started.elapsed().as_secs_f32() * 1000.0 }))
     }
 
     fn settings(&self) -> EncoderSettings {

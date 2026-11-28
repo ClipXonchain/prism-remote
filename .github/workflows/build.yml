@@ -11,6 +11,22 @@ permissions:
   contents: write # attach installers to GitHub Releases on version tags
 
 jobs:
+  lint:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: lint
+      - uses: ilammy/setup-nasm@v1
+      - name: Formatting
+        run: cargo fmt --all --check
+      - name: Clippy
+        run: cargo clippy --workspace -- -D warnings
+
   build:
     strategy:
       fail-fast: false

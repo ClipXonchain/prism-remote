@@ -129,9 +129,7 @@ pub fn request_permissions() {
             }
         }
         if !p.accessibility && !prompt_accessibility() {
-            let _ = std::process::Command::new("open")
-                .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
-                .spawn();
+            let _ = std::process::Command::new("open").arg("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility").spawn();
         }
     }
 }

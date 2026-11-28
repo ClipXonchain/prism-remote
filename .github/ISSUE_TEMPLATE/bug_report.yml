@@ -1,0 +1,56 @@
+name: Bug report
+description: Something doesn't work as expected
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! For security problems, don't use this form: see SECURITY.md instead.
+        Please don't include passwords, device IDs or screenshots showing private information.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: message
+    attributes:
+      label: Message shown by Prism
+      description: Copy any notice from the session window or the home screen.
+  - type: dropdown
+    id: direction
+    attributes:
+      label: Which way were you connecting?
+      options:
+        - Windows → Mac
+        - Mac → Windows
+        - Windows → Windows
+        - Mac → Mac
+    validations:
+      required: true
+  - type: dropdown
+    id: route
+    attributes:
+      label: How were the devices connected?
+      options:
+        - Same network
+        - Over the internet, direct
+        - Over the internet, relay
+        - Not sure
+  - type: input
+    id: version
+    attributes:
+      label: Prism version
+      description: Settings → Device & about
+      placeholder: "0.2.1"
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system versions
+      placeholder: "Windows 11 24H2 (viewer), macOS 15.4 (host)"
+    validations:
+      required: true

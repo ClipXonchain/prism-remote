@@ -105,7 +105,7 @@ impl Discovery {
 
     pub fn peers(&self) -> Vec<Peer> {
         let mut list: Vec<Peer> = self.peers.lock().values().cloned().collect();
-        list.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        list.sort_by_key(|p| p.name.to_lowercase());
         list
     }
 
