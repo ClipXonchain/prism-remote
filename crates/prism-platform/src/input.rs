@@ -66,7 +66,14 @@ impl Injector {
         }
     }
 
-    pub fn handle(&mut self, ev: &InputEvent) {
+    /// Injects one event. Returns `false` if the OS refused it (on Windows:
+    /// an elevated or anti-cheat-protected window, the lock screen or UAC).
+    pub fn handle(&mut self, ev: &InputEvent) -> bool {
+        self.dispatch(ev);
+        !self.imp.take_blocked()
+    }
+
+    fn dispatch(&mut self, ev: &InputEvent) {
         match ev {
             InputEvent::MouseMove { x, y } => {
                 let nx = x.clamp(0.0, 1.0) as f64;
@@ -156,17 +163,24 @@ mod imp {
     /// Browsers report roughly 100 px per wheel notch.
     const PX_PER_NOTCH: f32 = 100.0;
 
-    pub struct Backend;
+    pub struct Backend {
+        blocked: bool,
+    }
 
     impl Backend {
         pub fn new() -> anyhow::Result<Self> {
-            Ok(Self)
+            Ok(Self { blocked: false })
         }
 
-        fn send(inputs: &[INPUT]) {
+        pub fn take_blocked(&mut self) -> bool {
+            std::mem::take(&mut self.blocked)
+        }
+
+        fn send(&mut self, inputs: &[INPUT]) {
             let sent = unsafe { SendInput(inputs, size_of::<INPUT>() as i32) };
             if sent as usize != inputs.len() {
-                tracing::trace!("SendInput blocked (secure desktop or elevated window?)");
+                self.blocked = true;
+                tracing::trace!("SendInput blocked (elevated/protected window, lock screen or UAC)");
             }
         }
 
@@ -190,7 +204,7 @@ mod imp {
             };
             let nx = (((x - vx) * 65535.0) / (vw - 1.0)).round() as i32;
             let ny = (((y - vy) * 65535.0) / (vh - 1.0)).round() as i32;
-            Self::send(&[Self::mouse(nx, ny, 0, MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK)]);
+            self.send(&[Self::mouse(nx, ny, 0, MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK)]);
         }
 
         pub fn mouse_button(&mut self, button: MouseButton, down: bool) {
@@ -206,7 +220,7 @@ mod imp {
                 (MouseButton::Forward, true) => (MOUSEEVENTF_XDOWN, 2),
                 (MouseButton::Forward, false) => (MOUSEEVENTF_XUP, 2),
             };
-            Self::send(&[Self::mouse(0, 0, data, flags)]);
+            self.send(&[Self::mouse(0, 0, data, flags)]);
         }
 
         /// Returns the part of the delta (in px) that was consumed.
@@ -222,7 +236,7 @@ mod imp {
                 inputs.push(Self::mouse(0, 0, ux, MOUSEEVENTF_HWHEEL));
             }
             if !inputs.is_empty() {
-                Self::send(&inputs);
+                self.send(&inputs);
             }
             let back = |u: i32| u as f32 * PX_PER_NOTCH / WHEEL_DELTA as f32;
             (back(ux), back(uy))
@@ -245,7 +259,7 @@ mod imp {
                     ki: KEYBDINPUT { wVk: VIRTUAL_KEY(0), wScan: m.win_scan, dwFlags: flags, time: 0, dwExtraInfo: 0 },
                 },
             };
-            Self::send(&[input]);
+            self.send(&[input]);
         }
     }
 }
@@ -290,6 +304,12 @@ mod imp {
     impl Backend {
         pub fn new() -> anyhow::Result<Self> {
             Ok(Self { pos: CGPoint::new(0.0, 0.0), flags: CGEventFlags::CGEventFlagNull, buttons: [false; 5], last_click: None, click_count: 1 })
+        }
+
+        /// macOS drops events silently without Accessibility access; the
+        /// host checks that permission separately.
+        pub fn take_blocked(&mut self) -> bool {
+            false
         }
 
         fn post(&self, ev: CGEvent) {
@@ -395,6 +415,9 @@ mod imp {
     impl Backend {
         pub fn new() -> anyhow::Result<Self> {
             anyhow::bail!("input injection is not supported on this platform yet")
+        }
+        pub fn take_blocked(&mut self) -> bool {
+            false
         }
         pub fn mouse_move(&mut self, _x: f64, _y: f64) {}
         pub fn mouse_button(&mut self, _b: MouseButton, _down: bool) {}

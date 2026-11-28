@@ -613,10 +613,26 @@ impl Host {
             let _ = send.finish();
         });
 
+        // macOS drops injected input silently without Accessibility access:
+        // prompt the person at the Mac and tell the viewer what's going on.
+        let control_notice = format!(
+            "{} hasn't allowed Prism to control it yet, so your clicks and typing are ignored. Someone at that Mac needs to open System Settings › Privacy & Security › Accessibility and switch Prism on (if it's already on, remove it with − and add it again), then reopen Prism.",
+            self.store.device_name()
+        );
+        let mut can_control = prism_platform::prompt_accessibility();
+        if !can_control {
+            let _ = out_tx.send(HostMsg::Notice(control_notice.clone()));
+        }
+        let mut last_control_check = Instant::now();
+
         // Input thread.
         let (input_tx, input_rx) = crossbeam_channel::unbounded::<InputCmd>();
         let first_rect = displays.get(settings.display as usize).or(displays.first()).map(|(_, r)| *r).unwrap_or_default();
-        let input_thread = std::thread::Builder::new().name("prism-input".into()).spawn(move || input_loop(input_rx, first_rect))?;
+        let input_out = out_tx.clone();
+        let host_name = self.store.device_name();
+        let input_thread = std::thread::Builder::new()
+            .name("prism-input".into())
+            .spawn(move || input_loop(input_rx, first_rect, input_out, host_name))?;
         let _ = input_tx.send(InputCmd::Swap(settings.swap_ctrl_cmd));
 
         // Clipboard thread.
@@ -655,6 +671,16 @@ impl Host {
             };
             match msg {
                 Ok(ClientMsg::Input(ev)) => {
+                    tracing::trace!("input {ev:?}");
+                    if !can_control && last_control_check.elapsed() > Duration::from_secs(5) {
+                        last_control_check = Instant::now();
+                        can_control = prism_platform::permissions().accessibility;
+                        let _ = out_tx.send(HostMsg::Notice(if can_control {
+                            "Control is now allowed on the Mac.".to_string()
+                        } else {
+                            control_notice.clone()
+                        }));
+                    }
                     if shared.settings.lock().allow_input && !self.input_blocked.load(Ordering::Relaxed) {
                         let _ = input_tx.send(InputCmd::Event(ev));
                     }
@@ -715,7 +741,7 @@ enum InputCmd {
     Stop,
 }
 
-fn input_loop(rx: crossbeam_channel::Receiver<InputCmd>, rect: DisplayRect) {
+fn input_loop(rx: crossbeam_channel::Receiver<InputCmd>, rect: DisplayRect, out: mpsc::UnboundedSender<HostMsg>, host_name: String) {
     let mut injector = match Injector::new(rect) {
         Ok(i) => i,
         Err(e) => {
@@ -723,9 +749,29 @@ fn input_loop(rx: crossbeam_channel::Receiver<InputCmd>, rect: DisplayRect) {
             return;
         }
     };
+    // Tell the viewer when the OS refuses input (and when it works again),
+    // at most every 15 s, instead of failing silently.
+    let mut blocked_since: Option<Instant> = None;
+    let mut last_notice: Option<Instant> = None;
     while let Ok(cmd) = rx.recv() {
         match cmd {
-            InputCmd::Event(ev) => injector.handle(&ev),
+            InputCmd::Event(ev) => {
+                tracing::trace!("inject {ev:?}");
+                if injector.handle(&ev) {
+                    if blocked_since.take().is_some() && last_notice.is_some() {
+                        let _ = out.send(HostMsg::Notice("Control is now allowed again.".into()));
+                        last_notice = None;
+                    }
+                } else {
+                    blocked_since.get_or_insert_with(Instant::now);
+                    if last_notice.is_none_or(|t| t.elapsed() > Duration::from_secs(15)) {
+                        last_notice = Some(Instant::now());
+                        let _ = out.send(HostMsg::Notice(format!(
+                            "{host_name} is blocking remote mouse and keyboard input. This happens when a window that runs as administrator, a game with anti-cheat (for example Riot Vanguard / VALORANT), the lock screen or a UAC prompt is in front. Switch to another window or close the game on {host_name}, or run Prism as administrator there for admin windows."
+                        )));
+                    }
+                }
+            }
             InputCmd::Swap(s) => injector.set_swap_ctrl_meta(s),
             InputCmd::Target(r) => injector.set_target(r),
             InputCmd::Stop => break,

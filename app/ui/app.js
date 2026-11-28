@@ -151,6 +151,10 @@ function renderOverview() {
   $("#permState").textContent = o.os !== "macos" ? "Nothing extra is needed on Windows." :
     p.screen_recording && p.accessibility ? "Screen recording and accessibility are allowed." : "Prism needs Screen Recording and Accessibility access to be controlled.";
   $("#permRequest").hidden = o.os !== "macos";
+  // On a Mac, missing permissions mean viewers see nothing or can't click: say so up front.
+  const missing = [!p.accessibility && "Accessibility (to be controlled)", !p.screen_recording && "Screen Recording (to be seen)"].filter(Boolean);
+  $("#permBanner").hidden = o.os !== "macos" || !missing.length;
+  $("#permBannerText").textContent = `Allow Prism under ${missing.join(" and ")} in System Settings › Privacy & Security, then quit and reopen Prism. After updating Prism, remove it from the list with − and add it again.`;
 
   renderSettings();
 }

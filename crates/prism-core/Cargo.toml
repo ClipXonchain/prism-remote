@@ -31,5 +31,6 @@ crossbeam-channel.workspace = true
 mac_address = "1"
 
 [dev-dependencies]
+tracing-subscriber.workspace = true
 prism-server = { path = "../prism-server" }
 tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }

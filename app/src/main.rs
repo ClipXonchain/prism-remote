@@ -363,6 +363,12 @@ fn main() {
         }))
         .manage(AppState { core: core.clone(), sessions: Mutex::new(HashMap::new()) })
         .setup(move |app| {
+            // On macOS, ask for Accessibility up front (shows the system
+            // prompt only if it's missing) so the Mac can actually be controlled.
+            #[cfg(target_os = "macos")]
+            {
+                prism_platform::prompt_accessibility();
+            }
             if let Err(e) = build_tray(app, core.clone()) {
                 tracing::warn!("tray unavailable: {e}");
             }

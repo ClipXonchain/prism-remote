@@ -246,6 +246,7 @@ $("#display").onchange = (e) => { settings.display = Number(e.target.value); pus
 $("#endBtn").onclick = () => { send({ t: "bye" }); finish("You ended the session"); };
 $("#ovClose").onclick = () => closeWindow();
 $("#fsBtn").onclick = () => toggleFullscreen();
+$("#noticeClose").onclick = () => { $("#noticeBar").hidden = true; canvas.focus(); };
 setupWindowControls($("#wcMin"), $("#wcMax"), $("#wcClose"));
 
 // Fit to window ⇄ actual size (one remote pixel per physical screen pixel).
@@ -353,7 +354,16 @@ async function start() {
         break;
       }
       case "format": needKey = true; break;
-      case "notice": toast(m.d, "bad"); break;
+      case "notice":
+        // Problems stay on screen until fixed or dismissed; good news is a toast.
+        if (/is now allowed/i.test(m.d)) {
+          $("#noticeBar").hidden = true;
+          toast(m.d, "ok");
+        } else {
+          $("#noticeText").textContent = m.d;
+          $("#noticeBar").hidden = false;
+        }
+        break;
       case "clipboard": break;
       case "ended": finish(m.d); break;
     }

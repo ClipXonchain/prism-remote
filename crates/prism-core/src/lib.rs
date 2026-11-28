@@ -43,6 +43,11 @@ pub enum CoreEvent {
     Peers { peers: Vec<Peer> },
 }
 
+/// One-time OS setup (DPI awareness on Windows). [`Core::new`] calls it.
+pub fn platform_init() {
+    prism_platform::init();
+}
+
 pub struct Core {
     pub store: Arc<Store>,
     pub host: Arc<Host>,

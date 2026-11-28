@@ -136,6 +136,16 @@ Then, on every device: *Settings → Connections → Connection server* → `you
 
 Cloud providers often have a separate firewall ("security group") in their web console. Allow **UDP 47801** there too.
 
+## Troubleshooting: "I can see the screen but can't control it"
+
+**Controlling a Mac** (from Windows or another Mac)
+- macOS ignores injected clicks and keys until Prism is allowed under **System Settings → Privacy & Security → Accessibility**. Prism now asks for this when it starts, and shows a warning on its home screen and in the viewer until it's granted.
+- **After updating Prism**, macOS treats the new build as a different app (it isn't signed with an Apple Developer ID yet). The old switch can look "on" but no longer applies. Select Prism in the list, remove it with **−**, add it again with **+** (or reopen Prism and accept the prompt), then quit and reopen Prism. Do the same under **Screen Recording**.
+
+**Controlling a Windows PC** (from a Mac or another PC)
+- Windows refuses software input to windows running **as administrator**, to the **lock screen** and to **UAC prompts**. Games with kernel **anti-cheat** (for example Riot Vanguard, used by VALORANT) block injected input entirely while they run. Prism now detects this and tells the viewer.
+- Fixes: switch to a normal window or close the game on the PC. To control admin windows, run Prism as administrator on that PC.
+
 ## Security model, risks and limits
 
 **How a connection is protected**

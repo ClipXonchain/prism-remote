@@ -60,3 +60,12 @@ html.mac .toolbar { top: 8px; }
 .stage.actual #screen { width: auto; height: auto; object-fit: none; }
 .stage.actual::-webkit-scrollbar { width: 10px; height: 10px; }
 .stage.actual::-webkit-scrollbar-thumb { background: rgba(255,255,255,.2); border-radius: 10px; }
+
+.notice-bar {
+  position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 25;
+  width: min(640px, calc(100vw - 32px)); display: flex; align-items: flex-start; gap: 12px; padding: 12px 12px 12px 14px;
+  border-radius: 14px; background: var(--surface-strong); border: 1px solid var(--border); box-shadow: var(--shadow-lg);
+  backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); font-size: 13px; line-height: 1.45; animation: rise .3s var(--ease-out);
+}
+.notice-bar #noticeText { flex: 1; }
+.notice-bar .ev { width: 28px; height: 28px; border-radius: 8px; }

@@ -103,6 +103,21 @@ pub fn permissions() -> Permissions {
     }
 }
 
+/// Asks macOS to show its "allow Prism to control this computer" prompt if
+/// Accessibility access is missing. Without it macOS silently drops every
+/// injected click and keystroke. Returns whether access is granted.
+/// Always `true` on other platforms.
+pub fn prompt_accessibility() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        mac::ax_trusted_with_prompt()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        true
+    }
+}
+
 /// Shows the OS prompt / settings page for the missing permissions.
 pub fn request_permissions() {
     #[cfg(target_os = "macos")]
@@ -113,7 +128,7 @@ pub fn request_permissions() {
                 mac::CGRequestScreenCaptureAccess();
             }
         }
-        if !p.accessibility {
+        if !p.accessibility && !prompt_accessibility() {
             let _ = std::process::Command::new("open")
                 .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
                 .spawn();
@@ -123,6 +138,25 @@ pub fn request_permissions() {
 
 #[cfg(target_os = "macos")]
 mod mac {
+    use core_foundation::base::TCFType;
+    use core_foundation::boolean::CFBoolean;
+    use core_foundation::dictionary::{CFDictionary, CFDictionaryRef};
+    use core_foundation::string::{CFString, CFStringRef};
+
+    #[link(name = "ApplicationServices", kind = "framework")]
+    extern "C" {
+        static kAXTrustedCheckOptionPrompt: CFStringRef;
+        fn AXIsProcessTrustedWithOptions(options: CFDictionaryRef) -> bool;
+    }
+
+    pub fn ax_trusted_with_prompt() -> bool {
+        unsafe {
+            let key = CFString::wrap_under_get_rule(kAXTrustedCheckOptionPrompt);
+            let options = CFDictionary::from_CFType_pairs(&[(key, CFBoolean::true_value())]);
+            AXIsProcessTrustedWithOptions(options.as_concrete_TypeRef())
+        }
+    }
+
     #[link(name = "CoreGraphics", kind = "framework")]
     extern "C" {
         pub fn CGPreflightScreenCaptureAccess() -> bool;
