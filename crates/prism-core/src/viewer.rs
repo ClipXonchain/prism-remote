@@ -26,11 +26,11 @@ use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, 
 use tokio_tungstenite::tungstenite::http::StatusCode;
 use tokio_tungstenite::tungstenite::Message;
 
-use prism_proto::{ClientMsg, DisplayInfo, HostMsg, InputEvent, Os, StreamSettings, VideoHeader, DEFAULT_PORT, PROTOCOL_VERSION};
+use prism_proto::{ClientMsg, DisplayInfo, HostMsg, InputEvent, Os, StreamSettings, VideoHeader, AUTH_SLOTS, DEFAULT_PORT, PROTOCOL_VERSION};
 
 use crate::config::{now_secs, Direction, HistoryEntry, Store};
 use crate::discovery::Discovery;
-use crate::security::{client_config, confirm, peer_fingerprint, spake_finish, spake_start, verify_confirm, ROLE_HOST, ROLE_VIEWER};
+use crate::security::{client_config, confirm, peer_fingerprint, spake_finish, spake_start_slot, verify_confirm, ROLE_HOST, ROLE_VIEWER};
 use crate::wire::{read_msg, write_msg};
 use crate::CoreEvent;
 
@@ -263,24 +263,16 @@ impl Viewers {
         };
 
         // ---- SPAKE2 ----
-        let (state, my_msg) = spake_start(password);
-        write_msg(&mut send, &ClientMsg::AuthSpake(my_msg)).await?;
+        // One exchange per password slot (one-time, permanent): we don't know
+        // which one the person typed, and each SPAKE2 state is single-use.
+        let (states, msgs): (Vec<_>, Vec<_>) = (0..AUTH_SLOTS).map(|slot| spake_start_slot(password, slot)).unzip();
+        write_msg(&mut send, &ClientMsg::AuthSpake(msgs)).await?;
         let host_msgs = match read_msg::<HostMsg>(&mut recv).await? {
             HostMsg::AuthSpake(m) => m,
             HostMsg::Bye { reason } => bail!(reason),
             other => bail!("unexpected reply: {other:?}"),
         };
-        // One SPAKE state can only be finished once, so derive a fresh state
-        // per host message from the same password.
-        let mut keys = Vec::new();
-        let mut first = Some(state);
-        for hm in &host_msgs {
-            let st = match first.take() {
-                Some(s) => s,
-                None => spake_start(password).0,
-            };
-            keys.push(spake_finish(st, hm));
-        }
+        let keys: Vec<Option<Vec<u8>>> = states.into_iter().zip(host_msgs.iter()).map(|(st, hm)| spake_finish(st, hm)).collect();
         let tags: Vec<Vec<u8>> = keys.iter().map(|k| k.as_ref().map(|k| confirm(k, ROLE_VIEWER, &host_fp)).unwrap_or_default()).collect();
         write_msg(&mut send, &ClientMsg::AuthConfirm(tags)).await?;
 

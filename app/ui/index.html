@@ -152,7 +152,7 @@
               <div class="panel-head"><h3>Security</h3></div>
               <div class="setting"><div class="txt"><b>Ask before someone connects</b><small>When the one-time password is used, you approve each session. The permanent password skips this.</small></div><label class="switch"><input type="checkbox" data-setting="ask_before_accept" /><span></span></label></div>
               <div class="setting"><div class="txt"><b>New one-time password after each session</b><small>A password that's been used can't be reused.</small></div><label class="switch"><input type="checkbox" data-setting="rotate_password" /><span></span></label></div>
-              <div class="setting"><div class="txt"><b>Permanent password</b><small id="permSub">Not set</small></div><button class="btn secondary sm" id="permBtn">Set</button></div>
+              <div class="setting"><div class="txt"><b>Permanent password</b><small id="permSub">Not set</small><small>Case-sensitive. Use the same password on the other device exactly as you set it here.</small></div><button class="btn secondary sm" id="permBtn">Set</button></div>
               <div class="setting"><div class="txt"><b>Security fingerprint</b><small>Compare with the other device to rule out interception.</small><div class="fp selectable" id="fingerprint" style="margin-top:6px"></div></div></div>
             </div>
             <div class="surface panel" id="set-hosting">
@@ -222,7 +222,7 @@
     <form class="modal" id="pwForm" autocomplete="off">
       <h3>Unattended access</h3>
       <p class="lead">With a permanent password you can reach this device without someone reading out a code. It's verified with SPAKE2, so it never crosses the network.</p>
-      <div class="field"><label for="pPassword">Permanent password</label><input class="input mono" id="pPassword" type="password" minlength="8" placeholder="At least 8 characters" /></div>
+      <div class="field"><label for="pPassword">Permanent password</label><input class="input mono" id="pPassword" type="password" minlength="8" placeholder="At least 8 characters, case-sensitive" /></div>
       <div class="error" id="pError" hidden></div>
       <div class="actions">
         <button type="button" class="btn danger-soft" id="pClear">Remove</button>

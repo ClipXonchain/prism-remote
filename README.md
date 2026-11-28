@@ -95,6 +95,36 @@ cd app && cargo tauri build
 
 GitHub Actions (`.github/workflows/build.yml`) builds and tests on Windows x64, macOS arm64 and macOS x64, and uploads the installers.
 
+## Security model, risks and limits
+
+**How a connection is protected**
+
+| Layer | What it does |
+|---|---|
+| TLS 1.3 over QUIC | Everything is encrypted: video, input and clipboard. Each device has its own key, generated on first run. |
+| SPAKE2 passwords | The password never crosses the network. A recorded handshake can't be brute-forced offline. Both sides prove they know it, so a fake host can't pretend to accept you. |
+| Certificate binding | The password proof is tied to the host's certificate fingerprint, so a man-in-the-middle with a different key fails. Compare fingerprints in *Settings → Security*. |
+| Two password slots | **One-time password**: 8 characters, not case-sensitive, changes after every session, needs a click to approve by default. **Permanent password**: case-sensitive, no approval, for unattended access. |
+| Rate limiting | 5 wrong passwords from one address block it for 1 minute. The viewer is told how many attempts are left. |
+
+**Risks to be aware of**
+
+- **A permanent password gives full control without anyone approving.** Use a long one: 12+ characters, not reused anywhere. Remove it when you don't need unattended access. Anyone who knows it, on a network that can reach the device, can control it.
+- **Opening the port to the internet** (router port forwarding) exposes Prism to the whole internet. Prism's password checks and rate limit still apply, but a VPN (Tailscale or WireGuard) is safer: only your devices can reach the port at all.
+- **No identity check beyond the password yet.** Prism doesn't remember a host's fingerprint, so it won't warn you if a device's key changes. Compare fingerprints manually for sensitive machines. Remembering trusted devices is on the roadmap.
+- **Clipboard sync sends text both ways.** Anything you copy during a session (including passwords) reaches the other computer. Turn it off in *Settings → Sessions* if that matters.
+- **Unsigned builds.** The installers aren't code-signed or notarized yet, so Windows SmartScreen and macOS Gatekeeper warn on first launch. Download only from this repo's Releases.
+- **Keep-awake uses more power.** With *Keep this device awake* on, a laptop on battery won't idle-sleep while Prism accepts connections.
+
+**Current limits**
+
+- **Internet connections need port forwarding or a VPN.** There's no relay or NAT traversal yet, so a 9-digit ID only resolves on the same network.
+- **Windows lock screen and UAC prompts can't be controlled.** Windows only allows that from a system service, which is planned. Elevated (administrator) windows also ignore remote input unless Prism itself runs as administrator.
+- **macOS needs Screen Recording and Accessibility permission**, granted once by someone at the Mac. A locked Mac shows the login window but may not accept typing until unlocked.
+- **No audio, file transfer or multi-session hosting yet.** One viewer at a time.
+- **Encoding is in software (OpenH264).** That's fine for 1080p60 on modern CPUs, but heavy CPU load (games, renders) lowers the frame rate. Hardware encoding is planned.
+- **Both devices must run the same protocol version.** v0.1.1 changed the password handshake, so update both sides.
+
 ## Sleep and wake
 
 A sleeping computer has its network switched off, so no remote-desktop app can reach it without help. Prism handles this in three layers:

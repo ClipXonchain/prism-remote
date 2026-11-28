@@ -137,8 +137,21 @@ pub fn peer_fingerprint(conn: &quinn::Connection) -> Result<[u8; 32]> {
 
 pub struct SpakeState(Spake2<Ed25519Group>);
 
+/// Starts SPAKE2 for a password slot: slot 0 (one-time password) ignores
+/// case and surrounding spaces; other slots (permanent password) only trim.
+pub fn spake_start_slot(password: &str, slot: usize) -> (SpakeState, Vec<u8>) {
+    if slot == 0 {
+        spake_start(password)
+    } else {
+        start_normalized(password.trim())
+    }
+}
+
 pub fn spake_start(password: &str) -> (SpakeState, Vec<u8>) {
-    let normalized = password.trim().to_lowercase();
+    start_normalized(&password.trim().to_lowercase())
+}
+
+fn start_normalized(normalized: &str) -> (SpakeState, Vec<u8>) {
     let (state, msg) = Spake2::<Ed25519Group>::start_symmetric(&Password::new(normalized.as_bytes()), &Identity::new(SPAKE_ID));
     (SpakeState(state), msg)
 }

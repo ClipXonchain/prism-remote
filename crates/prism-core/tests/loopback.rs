@@ -37,9 +37,22 @@ async fn stream_reaches_viewer() {
     let viewer_store = temp_store("viewer", 0);
     let viewers = Viewers::new(viewer_store, None, events.clone());
 
-    // Wrong password is rejected.
+    // Wrong password is rejected, with attempts left in the message.
     let err = viewers.connect(&format!("127.0.0.1:{port}"), "wrongpass", StreamSettings::default()).await.unwrap_err();
     assert!(format!("{err:#}").contains("Wrong password"), "{err:#}");
+    assert!(format!("{err:#}").contains("4 attempts left"), "{err:#}");
+
+    // Permanent (unattended) password works and is case-sensitive.
+    host_store.update_settings(|s| s.permanent_password = Some("Unattended-Pass9".into())).unwrap();
+    let ok = viewers.connect(&format!("127.0.0.1:{port}"), "Unattended-Pass9", StreamSettings::default()).await;
+    assert!(ok.is_ok(), "permanent password should work: {:?}", ok.err());
+    let active = host.status().active.expect("session should be active");
+    assert!(active.unattended, "session should be marked unattended");
+    host.kick();
+    tokio::time::sleep(Duration::from_millis(800)).await;
+    let wrong_case = viewers.connect(&format!("127.0.0.1:{port}"), "unattended-pass9", StreamSettings::default()).await;
+    assert!(wrong_case.is_err(), "permanent password must be case-sensitive");
+    println!("permanent password: ok (and case-sensitive)");
 
     // Right password streams video.
     let t0 = Instant::now();

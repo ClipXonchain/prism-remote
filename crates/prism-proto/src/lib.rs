@@ -12,7 +12,11 @@
 
 use serde::{Deserialize, Serialize};
 
-pub const PROTOCOL_VERSION: u16 = 1;
+pub const PROTOCOL_VERSION: u16 = 2;
+/// Password slots checked in every handshake: 0 = one-time password
+/// (case-insensitive), 1 = permanent password (case-sensitive). The viewer
+/// doesn't know which one the person typed, so it runs SPAKE2 for each slot.
+pub const AUTH_SLOTS: usize = 2;
 /// ALPN identifier negotiated during the QUIC/TLS handshake.
 pub const ALPN: &[u8] = b"prism/1";
 /// Default UDP port the host listens on.
@@ -125,10 +129,10 @@ pub enum InputEvent {
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub enum ClientMsg {
     Hello { version: u16, os: Os, name: String },
-    /// SPAKE2 message (password-authenticated key exchange). The password
-    /// itself never crosses the wire, and a recorded handshake can't be
-    /// brute-forced offline.
-    AuthSpake(Vec<u8>),
+    /// One SPAKE2 message per password slot (see [`AUTH_SLOTS`]). The
+    /// password itself never crosses the wire, and a recorded handshake
+    /// can't be brute-forced offline.
+    AuthSpake(Vec<Vec<u8>>),
     /// One HMAC per host SPAKE message, proving which key the viewer derived.
     AuthConfirm(Vec<Vec<u8>>),
     Settings(StreamSettings),

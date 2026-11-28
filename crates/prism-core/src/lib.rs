@@ -31,7 +31,7 @@ pub enum CoreEvent {
     PasswordChanged,
     IncomingStarted(host::ActiveInfo),
     IncomingEnded { session_id: u64, reason: String },
-    AuthFailed { addr: String, peer_name: String },
+    AuthFailed { addr: String, peer_name: String, attempts_left: u32 },
     /// Someone entered the right one-time password; the local user decides.
     IncomingRequest { request_id: u64, peer_name: String, peer_os: String, addr: String },
     IncomingRequestClosed { request_id: u64 },

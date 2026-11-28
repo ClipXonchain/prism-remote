@@ -3449,7 +3449,7 @@ checksum = "925383efa346730478fb4838dbe9137d2a47675ad789c546d150a6e1dd4ab31c"
 
 [[package]]
 name = "prism-app"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "parking_lot",
@@ -3468,7 +3468,7 @@ dependencies = [
 
 [[package]]
 name = "prism-codec"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "openh264",
@@ -3476,7 +3476,7 @@ dependencies = [
 
 [[package]]
 name = "prism-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "crossbeam-channel",
@@ -3505,7 +3505,7 @@ dependencies = [
 
 [[package]]
 name = "prism-platform"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "arboard",
@@ -3519,7 +3519,7 @@ dependencies = [
 
 [[package]]
 name = "prism-proto"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "postcard",

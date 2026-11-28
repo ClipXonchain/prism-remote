@@ -21,10 +21,10 @@ use tokio::sync::{broadcast, mpsc};
 
 use prism_codec::{fit_dimensions, suggested_bitrate, to_i420, EncoderSettings, I420, OpenH264Encoder, PixelOrder, Source, VideoEncoder};
 use prism_platform::{Capture, DisplayRect, Injector, NextFrame};
-use prism_proto::{ClientMsg, HostMsg, InputEvent, Os, Quality, StreamSettings, VideoHeader, PROTOCOL_VERSION};
+use prism_proto::{ClientMsg, HostMsg, InputEvent, Os, Quality, StreamSettings, VideoHeader, AUTH_SLOTS, PROTOCOL_VERSION};
 
 use crate::config::{generate_password, now_secs, Direction, HistoryEntry, Store};
-use crate::security::{confirm, fingerprint, spake_finish, spake_start, verify_confirm, ROLE_HOST, ROLE_VIEWER};
+use crate::security::{confirm, fingerprint, spake_finish, spake_start_slot, verify_confirm, ROLE_HOST, ROLE_VIEWER};
 use crate::wire::{read_msg, write_msg};
 use crate::CoreEvent;
 
@@ -39,6 +39,8 @@ pub struct ActiveInfo {
     pub peer_os: String,
     pub addr: String,
     pub started_at: u64,
+    /// Connected with the permanent password (no approval was asked).
+    pub unattended: bool,
 }
 
 #[derive(Serialize, Debug, Clone)]
@@ -189,31 +191,30 @@ impl Host {
         }
     }
 
-    fn locked_out(&self, ip: IpAddr) -> bool {
+    /// Seconds left in a lock-out for this address, if any.
+    fn lockout_remaining(&self, ip: IpAddr) -> Option<u64> {
         let mut f = self.failures.lock();
         match f.get(&ip) {
-            Some((n, at)) if *n >= MAX_FAILURES && at.elapsed() < LOCKOUT => true,
+            Some((n, at)) if *n >= MAX_FAILURES && at.elapsed() < LOCKOUT => Some((LOCKOUT - at.elapsed()).as_secs().max(1)),
             Some((_, at)) if at.elapsed() >= LOCKOUT => {
                 f.remove(&ip);
-                false
+                None
             }
-            _ => false,
+            _ => None,
         }
     }
 
-    fn record_failure(&self, ip: IpAddr) {
+    /// Records a wrong password; returns how many attempts are left.
+    fn record_failure(&self, ip: IpAddr) -> u32 {
         let mut f = self.failures.lock();
         let e = f.entry(ip).or_insert((0, Instant::now()));
         e.0 += 1;
         e.1 = Instant::now();
+        MAX_FAILURES.saturating_sub(e.0)
     }
 
     async fn handle(self: Arc<Self>, incoming: quinn::Incoming) -> Result<()> {
         let addr = incoming.remote_address();
-        if self.locked_out(addr.ip()) {
-            incoming.refuse();
-            bail!("{addr} is temporarily locked out after failed attempts");
-        }
         let conn = tokio::time::timeout(HANDSHAKE_TIMEOUT, incoming).await.context("handshake timeout")??;
         let (mut send, mut recv) = tokio::time::timeout(HANDSHAKE_TIMEOUT, conn.accept_bi()).await.context("no control stream")??;
         send.set_priority(10).ok();
@@ -241,6 +242,15 @@ impl Host {
             other => bail!("expected Hello, got {other:?}"),
         };
 
+        // Tell a locked-out viewer why, instead of silently refusing.
+        if let Some(secs) = self.lockout_remaining(addr.ip()) {
+            let reason = format!("Too many wrong passwords from your network. Try again in {secs} seconds.");
+            write_msg(&mut send, &HostMsg::Bye { reason }).await?;
+            let _ = send.finish();
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            bail!("{addr} is locked out for {secs}s");
+        }
+
         if self.active.lock().is_some() {
             write_msg(&mut send, &HostMsg::Bye { reason: "This device is already in a session.".into() }).await?;
             let _ = send.finish();
@@ -249,18 +259,19 @@ impl Host {
         }
 
         // ---- Password authentication (SPAKE2, mutual) ----
-        let viewer_msg = match tokio::time::timeout(HANDSHAKE_TIMEOUT, read_msg::<ClientMsg>(&mut recv)).await?? {
+        let viewer_msgs = match tokio::time::timeout(HANDSHAKE_TIMEOUT, read_msg::<ClientMsg>(&mut recv)).await?? {
             ClientMsg::AuthSpake(m) => m,
             other => bail!("expected AuthSpake, got {other:?}"),
         };
-        let mut passwords = vec![self.otp()];
-        if let Some(p) = self.store.settings().permanent_password.filter(|p| !p.is_empty()) {
-            passwords.push(p);
-        }
+        // Slot 0: one-time password. Slot 1: permanent password, if set. An
+        // unset slot still runs SPAKE2 with a random secret so the viewer
+        // can't tell whether unattended access is configured.
+        let permanent = self.store.settings().permanent_password.filter(|p| !p.is_empty());
+        let passwords = [self.otp(), permanent.clone().unwrap_or_else(|| hex::encode(rand::random::<[u8; 32]>()))];
         let mut states = Vec::new();
         let mut outs = Vec::new();
-        for pw in &passwords {
-            let (s, m) = spake_start(pw);
+        for (slot, pw) in passwords.iter().enumerate().take(AUTH_SLOTS) {
+            let (s, m) = spake_start_slot(pw, slot);
             states.push(s);
             outs.push(m);
         }
@@ -270,16 +281,28 @@ impl Host {
             other => bail!("expected AuthConfirm, got {other:?}"),
         };
         let fp = fingerprint(&self.store.cert_der);
+        // Each slot pairs the host's state with the viewer's message for the same slot.
         let matched = states
             .into_iter()
+            .zip(viewer_msgs.iter())
             .zip(tags.iter())
             .enumerate()
-            .filter_map(|(i, (s, tag))| spake_finish(s, &viewer_msg).filter(|k| verify_confirm(k, ROLE_VIEWER, &fp, tag)).map(|k| (i, k)))
+            .filter(|(slot, _)| *slot == 0 || permanent.is_some())
+            .filter_map(|(slot, ((s, vm), tag))| spake_finish(s, vm).filter(|k| verify_confirm(k, ROLE_VIEWER, &fp, tag)).map(|k| (slot, k)))
             .next();
         let Some((matched_index, key)) = matched else {
-            self.record_failure(addr.ip());
-            write_msg(&mut send, &HostMsg::AuthResult { ok: false, reason: Some("Wrong password".into()) }).await?;
-            let _ = self.events.send(CoreEvent::AuthFailed { addr: addr.ip().to_string(), peer_name: peer_name.clone() });
+            let left = self.record_failure(addr.ip());
+            let reason = if left == 0 {
+                "Wrong password. Too many attempts: this device won't accept you for 1 minute.".to_string()
+            } else {
+                format!(
+                    "Wrong password. Use the one-time password shown on {} right now, or its permanent password (case-sensitive). {left} {} left.",
+                    self.store.device_name(),
+                    if left == 1 { "attempt" } else { "attempts" }
+                )
+            };
+            write_msg(&mut send, &HostMsg::AuthResult { ok: false, reason: Some(reason) }).await?;
+            let _ = self.events.send(CoreEvent::AuthFailed { addr: addr.ip().to_string(), peer_name: peer_name.clone(), attempts_left: left });
             self.store.push_history(HistoryEntry {
                 direction: Direction::Incoming,
                 peer_name,
@@ -306,6 +329,7 @@ impl Host {
             peer_os: peer_os.as_str().into(),
             addr: addr.ip().to_string(),
             started_at: now_secs(),
+            unattended: matched_index == 1,
         };
         let claimed = {
             let mut active = self.active.lock();

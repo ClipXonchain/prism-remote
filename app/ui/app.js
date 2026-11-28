@@ -166,7 +166,7 @@ function renderLive() {
     <div class="avatar">${esc(initials(a.peer_name))}</div>
     <div class="who">
       <b><span class="dot live"></span>${esc(a.peer_name)} is ${blocked ? "viewing" : "controlling"} this device</b>
-      <small>${esc(osLabel(a.peer_os))} · ${esc(a.addr)} · <span class="tabular" id="liveClock">0:00</span></small>
+      <small>${esc(osLabel(a.peer_os))} · ${esc(a.addr)} · ${a.unattended ? "Permanent password · " : ""}<span class="tabular" id="liveClock">0:00</span></small>
     </div>
     <div class="spacer"></div>
     <button class="btn secondary sm" id="liveBlock">${icon(blocked ? "pointer" : "hand")}${blocked ? "Allow control" : "Block control"}</button>
@@ -538,9 +538,16 @@ on("core", (ev) => {
     case "password_changed": refreshOverview(); break;
     case "incoming_request": openRequest(ev.data); break;
     case "incoming_request_closed": if (state.request?.request_id === ev.data.request_id) closeRequest(); break;
-    case "incoming_started": toast(`${ev.data.peer_name} connected`, "info"); refreshOverview(); break;
+    case "incoming_started": toast(ev.data.unattended ? `${ev.data.peer_name} connected with your permanent password` : `${ev.data.peer_name} connected`, "info"); refreshOverview(); break;
     case "incoming_ended": toast("Session ended", "info"); refreshOverview(); refreshHistory(); break;
-    case "auth_failed": state.failedAttempts++; toast(`Wrong password from ${ev.data.peer_name || ev.data.addr}`, "bad"); renderOverview(); refreshHistory(); break;
+    case "auth_failed": {
+      state.failedAttempts++;
+      const who = ev.data.peer_name ? `${ev.data.peer_name} (${ev.data.addr})` : ev.data.addr;
+      const left = ev.data.attempts_left;
+      toast(left > 0 ? `${who} entered a wrong password. ${left} ${left === 1 ? "attempt" : "attempts"} left before a 1-minute block` : `${who} entered too many wrong passwords and is blocked for 1 minute`, "bad");
+      renderOverview(); refreshHistory();
+      break;
+    }
     case "outgoing_ended": if (state.liveSession === ev.data.session_id) state.liveSession = null; renderChart(); refreshHistory(); break;
     case "peers": state.peers = ev.data.peers; renderCards(); break;
     case "waking":
