@@ -1,0 +1,90 @@
+//! End-to-end: host + viewer in one process over 127.0.0.1.
+//! Needs a real desktop session (it captures the screen), so it's ignored by
+//! default. Run with `cargo test -p prism-core --test loopback -- --ignored --nocapture`.
+
+use std::time::{Duration, Instant};
+
+use futures_util::StreamExt;
+use prism_core::{Host, Store, Viewers};
+use prism_proto::StreamSettings;
+use tokio::sync::broadcast;
+use tokio_tungstenite::tungstenite::Message;
+
+fn temp_store(tag: &str, port: u16) -> std::sync::Arc<Store> {
+    let dir = std::env::temp_dir().join(format!("prism-test-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let store = Store::open(dir).unwrap();
+    store
+        .update_settings(|s| {
+            s.port = port;
+            s.sync_clipboard = false;
+            s.ask_before_accept = false;
+        })
+        .unwrap();
+    std::sync::Arc::new(store)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore]
+async fn stream_reaches_viewer() {
+    let _ = tracing_subscriber_init();
+    let port = 47_913;
+    let (events, _) = broadcast::channel(64);
+    let host_store = temp_store("host", port);
+    let host = Host::new(host_store.clone(), events.clone());
+    host.start().unwrap();
+
+    let viewer_store = temp_store("viewer", 0);
+    let viewers = Viewers::new(viewer_store, None, events.clone());
+
+    // Wrong password is rejected.
+    let err = viewers.connect(&format!("127.0.0.1:{port}"), "wrongpass", StreamSettings::default()).await.unwrap_err();
+    assert!(format!("{err:#}").contains("Wrong password"), "{err:#}");
+
+    // Right password streams video.
+    let t0 = Instant::now();
+    let info = viewers.connect(&format!("127.0.0.1:{port}"), &host.otp(), StreamSettings::default()).await.unwrap();
+    println!("authenticated in {:?}; peer {} ({}) fp {}", t0.elapsed(), info.peer_name, info.peer_os, &info.host_fingerprint[..16]);
+    assert!(!info.displays.is_empty());
+
+    let (mut ws, _) = tokio_tungstenite::connect_async(&info.ws_url).await.unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut got_key = false;
+    let mut frames = 0;
+    while Instant::now() < deadline && frames < 5 {
+        let Ok(Some(Ok(msg))) = tokio::time::timeout(Duration::from_secs(5), ws.next()).await else { break };
+        match msg {
+            Message::Binary(b) => {
+                assert_eq!(b[0], 1);
+                let key = b[1] & 1 == 1;
+                let w = u16::from_le_bytes([b[2], b[3]]);
+                let h = u16::from_le_bytes([b[4], b[5]]);
+                if frames == 0 {
+                    println!("first frame after {:?}: {}x{} key={} {} bytes", t0.elapsed(), w, h, key, b.len() - 14);
+                    assert!(key, "first frame must be a keyframe");
+                    // SPS NAL in the keyframe.
+                    assert!(b[14..].windows(5).any(|w| w[..4] == [0, 0, 0, 1] && w[4] & 0x1f == 7));
+                }
+                got_key |= key;
+                frames += 1;
+            }
+            Message::Text(t) => println!("ui msg: {t}"),
+            _ => {}
+        }
+    }
+    assert!(got_key, "no keyframe received");
+    println!("received {frames} frame(s)");
+
+    // Wrong-password attempts above must not have locked us out, and the
+    // session slot is exclusive while this one runs.
+    let busy = viewers.connect(&format!("127.0.0.1:{port}"), &host.otp(), StreamSettings::default()).await;
+    assert!(busy.is_err());
+
+    drop(ws);
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    host.stop();
+}
+
+fn tracing_subscriber_init() -> Option<()> {
+    None
+}

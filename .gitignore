@@ -1,0 +1,6 @@
+/target
+/app/gen
+/.claude
+*.log
+.DS_Store
+Thumbs.db

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Prism session</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="session.css" />
+  <script src="boot.js"></script>
+</head>
+<body class="session">
+  <div class="stage" id="stage">
+    <canvas id="screen" tabindex="0" aria-label="Remote screen"></canvas>
+  </div>
+
+  <div class="hotzone" id="hotzone"></div>
+  <header class="toolbar" id="toolbar" data-tauri-drag-region>
+    <div class="tb-peer" data-tauri-drag-region>
+      <div class="avatar sm" id="peerAvatar">?</div>
+      <div class="tb-name">
+        <b id="peerName">Connecting…</b>
+        <small id="peerSub"></small>
+      </div>
+    </div>
+    <div class="tb-sep"></div>
+    <div class="tb-stats">
+      <span class="stat-pill" title="Round-trip network latency"><span class="dot" id="latDot"></span><b id="sRtt">–</b> ms</span>
+      <span class="stat-pill" title="Frames per second"><b id="sFps">–</b> fps</span>
+      <span class="stat-pill" title="Video bitrate"><b id="sMbps">–</b> Mbps</span>
+      <span class="stat-pill" title="Time to decode a frame on this device"><b id="sDec">–</b> ms decode</span>
+    </div>
+    <div class="spacer"></div>
+    <div class="seg" id="quality" title="Picture quality">
+      <button data-v="Speed">Speed</button><button data-v="Balanced">Balanced</button><button data-v="Sharp">Sharp</button>
+    </div>
+    <select class="tb-select" id="display" title="Display" hidden></select>
+    <button class="icon-btn" id="swapBtn" title="Swap Ctrl ⇄ Cmd" data-icon="swap"></button>
+    <button class="icon-btn" id="inputBtn" title="Allow control" data-icon="pointer"></button>
+    <button class="icon-btn" id="taskBtn" title="Task Manager / Force Quit" data-icon="keyboard"></button>
+    <button class="icon-btn" id="fitBtn" title="Actual size" data-icon="fit"></button>
+    <button class="icon-btn" id="shotBtn" title="Copy screenshot" data-icon="camera"></button>
+    <button class="icon-btn" id="fsBtn" title="Full screen (F11)" data-icon="maximize"></button>
+    <button class="btn danger sm" id="endBtn"><span data-icon="power"></span>End</button>
+    <div class="wincontrols">
+      <button class="wc" id="wcMin" title="Minimize" aria-label="Minimize"><svg viewBox="0 0 10 10"><path d="M0 5h10" stroke="currentColor" stroke-width="1"/></svg></button>
+      <button class="wc" id="wcMax" title="Maximize" aria-label="Maximize"></button>
+      <button class="wc close" id="wcClose" title="Close" aria-label="Close"><svg viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10" stroke="currentColor" stroke-width="1"/></svg></button>
+    </div>
+  </header>
+
+  <div class="overlay" id="overlay">
+    <div class="ov-card">
+      <div class="loader" id="ovLoader"><i></i><i></i><i></i></div>
+      <h3 id="ovTitle">Securing connection…</h3>
+      <p id="ovText">Waiting for the first frame</p>
+      <button class="btn primary" id="ovClose" hidden>Close window</button>
+    </div>
+  </div>
+  <div class="toasts" id="toasts"></div>
+
+  <script src="icons.js"></script>
+  <script src="chrome.js"></script>
+  <script src="session.js"></script>
+</body>
+</html>

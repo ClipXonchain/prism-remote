@@ -1,0 +1,28 @@
+[package]
+name = "prism-app"
+description = "Prism — fast, open-source remote desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+default-run = "prism"
+
+[[bin]]
+name = "prism"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+prism-core.workspace = true
+prism-proto.workspace = true
+prism-platform.workspace = true
+parking_lot.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-single-instance = "2"

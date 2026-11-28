@@ -1,0 +1,62 @@
+body.session { background: #07070d; color: var(--ink); }
+.stage { position: fixed; inset: 0; display: grid; place-items: center; background: radial-gradient(120% 120% at 50% 0%, #15142a 0%, #07070d 70%); }
+#screen {
+  width: 100%; height: 100%; object-fit: contain; outline: none; display: block;
+  image-rendering: auto; cursor: default; touch-action: none;
+}
+body.view-only #screen { cursor: not-allowed; }
+
+.hotzone { position: fixed; left: 0; right: 0; top: 0; height: 14px; z-index: 19; }
+.toolbar {
+  position: fixed; top: 10px; left: 50%; z-index: 20;
+  transform: translateX(-50%); width: max-content; max-width: calc(100vw - 20px);
+  display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 8px; border-radius: 18px; overflow: hidden;
+  background: var(--surface-strong); border: 1px solid var(--border); box-shadow: var(--shadow-lg);
+  backdrop-filter: blur(30px) saturate(1.6); -webkit-backdrop-filter: blur(30px) saturate(1.6);
+  transition: transform .3s var(--ease-out), opacity .25s var(--ease-out);
+}
+.toolbar.hidden { transform: translate(-50%, calc(-100% - 18px)); opacity: 0; }
+html.mac .toolbar { top: 8px; }
+.toolbar .wincontrols { align-self: stretch; margin: -6px -6px -6px 2px; border-left: 1px solid var(--hairline); }
+.toolbar .wc { width: 42px; }
+.avatar.sm { width: 34px; height: 34px; font-size: 13px; box-shadow: none; }
+.tb-peer { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.tb-name { display: flex; flex-direction: column; line-height: 1.2; min-width: 0; }
+.tb-name b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 200px; }
+.tb-name small { color: var(--ink-3); font-size: 11.5px; white-space: nowrap; }
+.tb-sep { width: 1px; height: 26px; background: var(--hairline); }
+.tb-stats { display: flex; gap: 6px; }
+.stat-pill {
+  height: 28px; padding: 0 10px; border-radius: 9px; display: inline-flex; align-items: center; gap: 6px;
+  background: var(--surface-sunken); border: 1px solid var(--hairline); color: var(--ink-3); font-size: 12px; white-space: nowrap;
+}
+.stat-pill b { color: var(--ink); font-variant-numeric: tabular-nums; font-weight: 500; }
+.tb-select { height: 32px; border-radius: 10px; border: 1px solid var(--hairline); background: var(--surface-sunken); padding: 0 10px; outline: 0; }
+.toolbar .btn.sm { height: 32px; padding: 0 12px 0 10px; font-size: 12.5px; }
+.btn.sm svg { width: 16px; height: 16px; }
+
+.overlay {
+  position: fixed; inset: 0; z-index: 30; display: grid; place-items: center;
+  background: rgba(7, 7, 13, 0.55); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  transition: opacity .35s var(--ease-out);
+}
+.overlay.gone { opacity: 0; pointer-events: none; }
+.ov-card { width: min(380px, calc(100vw - 32px)); border-radius: 26px; padding: 28px; text-align: center; background: var(--surface-strong); border: 1px solid var(--border); box-shadow: var(--shadow-lg); animation: rise .5s var(--ease-out) both; }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+.ov-card h3 { margin: 14px 0 4px; font: 600 18px var(--font-display); }
+.ov-card p { margin: 0 0 4px; color: var(--ink-2); }
+.ov-card .btn { margin-top: 16px; }
+.loader { display: inline-flex; gap: 7px; }
+.loader i { width: 11px; height: 11px; border-radius: 50%; background: linear-gradient(140deg, #4f3dff, #6c5cff 45%, #3fc6ff); animation: bounce 1s var(--ease-out) infinite; }
+.loader i:nth-child(2) { animation-delay: .12s; }
+.loader i:nth-child(3) { animation-delay: .24s; }
+@keyframes bounce { 50% { transform: translateY(-9px); opacity: .6; } }
+
+@media (max-width: 1100px) { .tb-stats .stat-pill:nth-child(n+3) { display: none; } }
+@media (max-width: 860px) { .tb-stats, #quality { display: none; } }
+
+/* 1:1 pixels: the stage scrolls instead of scaling the picture. */
+.stage.actual { overflow: auto; place-items: start; }
+.stage.actual #screen { width: auto; height: auto; object-fit: none; }
+.stage.actual::-webkit-scrollbar { width: 10px; height: 10px; }
+.stage.actual::-webkit-scrollbar-thumb { background: rgba(255,255,255,.2); border-radius: 10px; }

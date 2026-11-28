@@ -1,0 +1,603 @@
+//! The viewer side: connects to a host and bridges the session to the UI.
+//!
+//! Video is decoded by the UI with WebCodecs, which uses the GPU's hardware
+//! H.264 decoder on both Windows (WebView2) and macOS (WKWebView). Rust stays
+//! on the network path only: compressed frames go straight from the QUIC
+//! stream to a loopback WebSocket with no copies through the IPC layer.
+//!
+//! Loopback bridge protocol:
+//! * binary (host → UI): `[1][flags][w:u16][h:u16][capture_us:u64][annex-b…]`
+//! * text JSON both ways: see [`UiIn`] and the `t` field of outgoing objects.
+
+use std::collections::HashMap;
+use std::net::SocketAddr;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use anyhow::{anyhow, bail, Context, Result};
+use futures_util::{SinkExt, StreamExt};
+use parking_lot::Mutex;
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use tokio::net::TcpListener;
+use tokio::sync::{broadcast, mpsc};
+use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
+use tokio_tungstenite::tungstenite::http::StatusCode;
+use tokio_tungstenite::tungstenite::Message;
+
+use prism_proto::{ClientMsg, DisplayInfo, HostMsg, InputEvent, Os, StreamSettings, VideoHeader, DEFAULT_PORT, PROTOCOL_VERSION};
+
+use crate::config::{now_secs, Direction, HistoryEntry, Store};
+use crate::discovery::Discovery;
+use crate::security::{client_config, confirm, peer_fingerprint, spake_finish, spake_start, verify_confirm, ROLE_HOST, ROLE_VIEWER};
+use crate::wire::{read_msg, write_msg};
+use crate::CoreEvent;
+
+#[derive(Serialize, Debug, Clone)]
+pub struct SessionInfo {
+    pub session_id: u64,
+    pub ws_url: String,
+    pub peer_name: String,
+    pub peer_os: String,
+    pub peer_id: String,
+    pub host_fingerprint: String,
+    pub displays: Vec<DisplayInfo>,
+    pub settings: StreamSettings,
+    pub address: String,
+}
+
+/// Messages from the session window.
+#[derive(Deserialize, Debug)]
+#[serde(tag = "t", content = "d", rename_all = "snake_case")]
+enum UiIn {
+    Input(InputEvent),
+    Settings(StreamSettings),
+    Keyframe,
+    Bye,
+}
+
+struct Live {
+    conn: quinn::Connection,
+}
+
+/// Tracks outgoing sessions so the UI can close them.
+pub struct Viewers {
+    store: Arc<Store>,
+    discovery: Option<Arc<Discovery>>,
+    events: broadcast::Sender<CoreEvent>,
+    sessions: Mutex<HashMap<u64, Live>>,
+    next_id: AtomicU64,
+}
+
+/// The target didn't answer at all (offline, asleep, or unreachable), as
+/// opposed to answering with an error. Only these are worth a Wake-on-LAN retry.
+#[derive(Debug)]
+pub struct Unreachable(pub String);
+
+impl std::fmt::Display for Unreachable {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+impl std::error::Error for Unreachable {}
+
+/// How long to keep retrying after sending a wake-up packet.
+const WAKE_WINDOW: Duration = Duration::from_secs(45);
+
+/// Parses "1.2.3.4", "1.2.3.4:5000", "host.local", "[::1]:5000" or a 9-digit ID.
+pub enum Target {
+    Id(String),
+    Address(String),
+}
+
+pub fn parse_target(input: &str) -> Target {
+    let compact: String = input.chars().filter(|c| !c.is_whitespace() && *c != '-').collect();
+    if compact.len() == 9 && compact.chars().all(|c| c.is_ascii_digit()) {
+        Target::Id(compact)
+    } else {
+        Target::Address(input.trim().to_string())
+    }
+}
+
+impl Viewers {
+    pub fn new(store: Arc<Store>, discovery: Option<Arc<Discovery>>, events: broadcast::Sender<CoreEvent>) -> Arc<Self> {
+        Arc::new(Self { store, discovery, events, sessions: Mutex::new(HashMap::new()), next_id: AtomicU64::new(1) })
+    }
+
+    pub fn disconnect(&self, session_id: u64) {
+        if let Some(s) = self.sessions.lock().get(&session_id) {
+            s.conn.close(0u32.into(), b"viewer closed");
+        }
+    }
+
+    pub fn disconnect_all(&self) {
+        for s in self.sessions.lock().values() {
+            s.conn.close(0u32.into(), b"viewer closed");
+        }
+    }
+
+    async fn resolve(&self, target: &str) -> Result<Vec<SocketAddr>> {
+        match parse_target(target) {
+            Target::Id(id) => {
+                let mut found = self.discovery.as_ref().map(|d| d.resolve_id(&id)).unwrap_or_default();
+                // Fall back to where we last reached this ID (mDNS goes quiet when a device sleeps).
+                if found.is_empty() {
+                    found = self
+                        .store
+                        .history()
+                        .iter()
+                        .filter(|h| h.peer_id.as_deref() == Some(id.as_str()))
+                        .filter_map(|h| h.peer_addr.as_deref()?.parse::<SocketAddr>().ok())
+                        .take(1)
+                        .collect();
+                }
+                if found.is_empty() {
+                    return Err(anyhow::Error::new(Unreachable(format!(
+                        "Device {} wasn't found on this network. Make sure it's online with Prism open, or connect with its IP address.",
+                        crate::config::pretty_id(&id)
+                    ))));
+                }
+                Ok(found)
+            }
+            Target::Address(addr) => {
+                let with_port = if addr.parse::<SocketAddr>().is_ok() {
+                    addr.clone()
+                } else if addr.parse::<std::net::IpAddr>().is_ok() {
+                    // Bare IP (v4 or v6).
+                    SocketAddr::new(addr.parse().unwrap(), DEFAULT_PORT).to_string()
+                } else if addr.rsplit_once(':').is_some_and(|(_, p)| p.parse::<u16>().is_ok()) {
+                    addr.clone()
+                } else {
+                    format!("{addr}:{DEFAULT_PORT}")
+                };
+                let list: Vec<SocketAddr> = tokio::net::lookup_host(&with_port).await.with_context(|| format!("Couldn't resolve “{addr}”"))?.collect();
+                if list.is_empty() {
+                    bail!("Couldn't resolve “{addr}”");
+                }
+                Ok(list)
+            }
+        }
+    }
+
+    /// MAC and last address we know for a target, from earlier sessions or LAN discovery.
+    pub fn wake_info(&self, target: &str) -> Option<(String, Option<std::net::IpAddr>)> {
+        let id = match parse_target(target) {
+            Target::Id(id) => Some(id),
+            Target::Address(_) => None,
+        };
+        let hist = self.store.history();
+        let from_history = hist.iter().find(|h| {
+            h.peer_mac.is_some() && (h.target == target || (id.is_some() && h.peer_id.as_deref() == id.as_deref()))
+        });
+        if let Some(h) = from_history {
+            let ip = h.peer_addr.as_deref().and_then(|a| a.parse::<SocketAddr>().ok()).map(|a| a.ip());
+            return Some((h.peer_mac.clone()?, ip));
+        }
+        let peers = self.discovery.as_ref().map(|d| d.peers()).unwrap_or_default();
+        let p = peers.iter().find(|p| p.mac.is_some() && (Some(&p.id) == id.as_ref() || p.addrs.iter().any(|a| target.starts_with(a.as_str()))))?;
+        Some((p.mac.clone()?, p.addrs.first().and_then(|a| a.parse().ok())))
+    }
+
+    /// Sends a Wake-on-LAN packet to a device we've connected to before.
+    pub fn wake(&self, target: &str) -> Result<()> {
+        let Some((mac, ip)) = self.wake_info(target) else {
+            bail!("Prism doesn't know this device's network card yet. Connect to it once while it's awake.");
+        };
+        crate::wol::wake(&mac, ip)
+    }
+
+    /// Connects and authenticates. If the device doesn't answer and we know
+    /// its MAC address, wakes it with Wake-on-LAN and keeps retrying.
+    /// On success a loopback WebSocket is ready at `SessionInfo::ws_url`.
+    pub async fn connect(self: &Arc<Self>, target: &str, password: &str, settings: StreamSettings) -> Result<SessionInfo> {
+        let first = self.connect_once(target, password, settings, Duration::from_secs(6)).await;
+        let err = match first {
+            Ok(info) => return Ok(info),
+            Err(e) if e.downcast_ref::<Unreachable>().is_some() => e,
+            Err(e) => return Err(e),
+        };
+        let Some((mac, ip)) = self.wake_info(target) else { return Err(err) };
+        tracing::info!("{target} unreachable; sending Wake-on-LAN to {mac}");
+        let _ = self.events.send(CoreEvent::Waking { target: target.to_string() });
+        let deadline = tokio::time::Instant::now() + WAKE_WINDOW;
+        let mut last_packet = tokio::time::Instant::now() - Duration::from_secs(60);
+        let mut last_err = err;
+        while tokio::time::Instant::now() < deadline {
+            if last_packet.elapsed() >= Duration::from_secs(8) {
+                if let Err(e) = crate::wol::wake(&mac, ip) {
+                    tracing::warn!("wake-on-lan: {e:#}");
+                }
+                last_packet = tokio::time::Instant::now();
+            }
+            tokio::time::sleep(Duration::from_secs(2)).await;
+            match self.connect_once(target, password, settings, Duration::from_secs(3)).await {
+                Ok(info) => return Ok(info),
+                Err(e) if e.downcast_ref::<Unreachable>().is_some() => last_err = e,
+                Err(e) => return Err(e),
+            }
+        }
+        Err(anyhow!(
+            "{last_err:#}\n\nA wake-up signal was sent but the device didn't come online. Check that Wake-on-LAN is enabled on it (see Settings › Connections)."
+        ))
+    }
+
+    async fn connect_once(self: &Arc<Self>, target: &str, password: &str, mut settings: StreamSettings, timeout: Duration) -> Result<SessionInfo> {
+        let addrs = self.resolve(target).await?;
+        let mut endpoint = quinn::Endpoint::client(SocketAddr::from(([0, 0, 0, 0], 0)))?;
+        endpoint.set_default_client_config(client_config()?);
+
+        let mut last_err = anyhow!("Only IPv6 addresses were found; IPv6 isn't supported yet. Use the device's IPv4 address.");
+        let mut conn = None;
+        for addr in addrs.iter().filter(|a| a.is_ipv4()) {
+            match tokio::time::timeout(timeout, endpoint.connect(*addr, "prism.local")?).await {
+                Ok(Ok(c)) => {
+                    conn = Some(c);
+                    break;
+                }
+                Ok(Err(e)) => last_err = anyhow::Error::new(Unreachable(format!("{addr}: {e}"))),
+                Err(_) => {
+                    last_err = anyhow::Error::new(Unreachable(format!(
+                        "{addr} didn't answer. Is the device on, with Prism open, and UDP port {} reachable?",
+                        addr.port()
+                    )))
+                }
+            }
+        }
+        let conn = conn.ok_or(last_err)?;
+        let address = conn.remote_address().to_string();
+        let host_fp = peer_fingerprint(&conn)?;
+
+        let (mut send, mut recv) = conn.open_bi().await?;
+        send.set_priority(10).ok();
+        write_msg(&mut send, &ClientMsg::Hello { version: PROTOCOL_VERSION, os: Os::current(), name: self.store.device_name() }).await?;
+        let (peer_name, peer_os, peer_id, peer_mac) = match read_msg::<HostMsg>(&mut recv).await? {
+            HostMsg::Hello { version, os, name, id, mac } => {
+                if version != PROTOCOL_VERSION {
+                    bail!("The other device runs an incompatible Prism version (protocol v{version}, this is v{PROTOCOL_VERSION}).");
+                }
+                (name, os, id, mac)
+            }
+            HostMsg::Bye { reason } => bail!(reason),
+            other => bail!("unexpected reply: {other:?}"),
+        };
+
+        // ---- SPAKE2 ----
+        let (state, my_msg) = spake_start(password);
+        write_msg(&mut send, &ClientMsg::AuthSpake(my_msg)).await?;
+        let host_msgs = match read_msg::<HostMsg>(&mut recv).await? {
+            HostMsg::AuthSpake(m) => m,
+            HostMsg::Bye { reason } => bail!(reason),
+            other => bail!("unexpected reply: {other:?}"),
+        };
+        // One SPAKE state can only be finished once, so derive a fresh state
+        // per host message from the same password.
+        let mut keys = Vec::new();
+        let mut first = Some(state);
+        for hm in &host_msgs {
+            let st = match first.take() {
+                Some(s) => s,
+                None => spake_start(password).0,
+            };
+            keys.push(spake_finish(st, hm));
+        }
+        let tags: Vec<Vec<u8>> = keys.iter().map(|k| k.as_ref().map(|k| confirm(k, ROLE_VIEWER, &host_fp)).unwrap_or_default()).collect();
+        write_msg(&mut send, &ClientMsg::AuthConfirm(tags)).await?;
+
+        let mut host_confirmed = false;
+        loop {
+            match read_msg::<HostMsg>(&mut recv).await? {
+                HostMsg::AuthConfirm(tag) => {
+                    host_confirmed = keys.iter().flatten().any(|k| verify_confirm(k, ROLE_HOST, &host_fp, &tag));
+                }
+                HostMsg::AuthResult { ok: true, .. } => {
+                    if !host_confirmed {
+                        conn.close(2u32.into(), b"host failed to prove the password");
+                        bail!("The other device couldn't prove it knows the password — connection refused for your safety.");
+                    }
+                    break;
+                }
+                HostMsg::AuthResult { ok: false, reason } => {
+                    self.history(Direction::Outgoing, &peer_name, peer_os, target, Some(peer_id.clone()), now_secs(), 0, false, reason.clone(), (peer_mac.clone(), Some(address.clone())));
+                    bail!(reason.unwrap_or_else(|| "Authentication failed".into()));
+                }
+                HostMsg::Bye { reason } => bail!(reason),
+                other => tracing::debug!("ignoring {other:?} during auth"),
+            }
+        }
+
+        let displays = match read_msg::<HostMsg>(&mut recv).await? {
+            HostMsg::Displays(d) => d,
+            HostMsg::Bye { reason } => bail!(reason),
+            other => bail!("unexpected reply: {other:?}"),
+        };
+        if settings.display as usize >= displays.len() {
+            settings.display = 0;
+        }
+        let swap = self.store.settings().auto_swap_ctrl_cmd && (peer_os == Os::MacOs) != (Os::current() == Os::MacOs);
+        settings.swap_ctrl_cmd = settings.swap_ctrl_cmd || swap;
+
+        // ---- Loopback bridge for the session window ----
+        let listener = TcpListener::bind(("127.0.0.1", 0)).await?;
+        let port = listener.local_addr()?.port();
+        let token = hex::encode(rand::random::<[u8; 24]>());
+        let session_id = self.next_id.fetch_add(1, Ordering::Relaxed);
+        let info = SessionInfo {
+            session_id,
+            ws_url: format!("ws://127.0.0.1:{port}/{token}"),
+            peer_name: peer_name.clone(),
+            peer_os: peer_os.as_str().into(),
+            peer_id: peer_id.clone(),
+            host_fingerprint: hex::encode(host_fp),
+            displays: displays.clone(),
+            settings,
+            address,
+        };
+        self.sessions.lock().insert(session_id, Live { conn: conn.clone() });
+        let _ = self.events.send(CoreEvent::OutgoingStarted { session_id, peer_name: peer_name.clone() });
+
+        let me = self.clone();
+        let target = target.to_string();
+        tokio::spawn(async move {
+            let started_at = now_secs();
+            let started = Instant::now();
+            let result = bridge(&me.store, conn.clone(), send, recv, listener, token, settings, displays).await;
+            let reason = match result {
+                Ok(r) => r,
+                Err(e) => format!("{e:#}"),
+            };
+            conn.close(0u32.into(), b"bye");
+            endpoint.wait_idle().await;
+            me.sessions.lock().remove(&session_id);
+            let remote = Some(conn.remote_address().to_string());
+            me.history(Direction::Outgoing, &peer_name, peer_os, &target, Some(peer_id), started_at, started.elapsed().as_secs(), true, None, (peer_mac, remote));
+            let _ = me.events.send(CoreEvent::OutgoingEnded { session_id, reason });
+        });
+        Ok(info)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn history(
+        &self,
+        direction: Direction,
+        name: &str,
+        os: Os,
+        target: &str,
+        id: Option<String>,
+        at: u64,
+        dur: u64,
+        ok: bool,
+        note: Option<String>,
+        (peer_mac, peer_addr): (Option<String>, Option<String>),
+    ) {
+        self.store.push_history(HistoryEntry {
+            direction,
+            peer_name: name.to_string(),
+            peer_os: os.as_str().into(),
+            target: target.to_string(),
+            peer_id: id,
+            started_at: at,
+            duration_s: dur,
+            ok,
+            note,
+            peer_mac,
+            peer_addr,
+        });
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn bridge(
+    store: &Arc<Store>,
+    conn: quinn::Connection,
+    mut ctl_send: quinn::SendStream,
+    mut ctl_recv: quinn::RecvStream,
+    listener: TcpListener,
+    token: String,
+    settings: StreamSettings,
+    displays: Vec<DisplayInfo>,
+) -> Result<String> {
+    // Wait for the session window to connect (it must present the token).
+    let ws = tokio::time::timeout(Duration::from_secs(45), async {
+        loop {
+            let (tcp, peer) = listener.accept().await?;
+            if !peer.ip().is_loopback() {
+                continue;
+            }
+            tcp.set_nodelay(true).ok();
+            let expected = format!("/{token}");
+            let check = move |req: &Request, resp: Response| -> Result<Response, ErrorResponse> {
+                if req.uri().path() == expected {
+                    Ok(resp)
+                } else {
+                    let mut err = ErrorResponse::new(Some("forbidden".into()));
+                    *err.status_mut() = StatusCode::FORBIDDEN;
+                    Err(err)
+                }
+            };
+            match tokio_tungstenite::accept_hdr_async(tcp, check).await {
+                Ok(ws) => return anyhow::Ok(ws),
+                Err(e) => tracing::debug!("rejected loopback client: {e}"),
+            }
+        }
+    })
+    .await
+    .context("session window didn't open")??;
+    drop(listener);
+
+    let (mut ws_tx, mut ws_rx) = ws.split();
+    let (ui_tx, mut ui_rx) = mpsc::channel::<Message>(64);
+    let ws_writer = tokio::spawn(async move {
+        while let Some(m) = ui_rx.recv().await {
+            if ws_tx.send(m).await.is_err() {
+                break;
+            }
+        }
+        let _ = ws_tx.close().await;
+    });
+    let send_json = |tx: &mpsc::Sender<Message>, v: serde_json::Value| {
+        let _ = tx.try_send(Message::text(v.to_string()));
+    };
+    send_json(&ui_tx, json!({ "t": "displays", "d": displays }));
+
+    // Outgoing control messages.
+    let (ctl_tx, mut ctl_rx) = mpsc::unbounded_channel::<ClientMsg>();
+    let ctl_writer = tokio::spawn(async move {
+        while let Some(m) = ctl_rx.recv().await {
+            let bye = matches!(m, ClientMsg::Bye);
+            if write_msg(&mut ctl_send, &m).await.is_err() || bye {
+                break;
+            }
+        }
+        let _ = ctl_send.finish();
+    });
+    let _ = ctl_tx.send(ClientMsg::Settings(settings));
+
+    // Video: QUIC uni stream → WebSocket binary frames.
+    let frames = Arc::new(AtomicU64::new(0));
+    let bytes = Arc::new(AtomicU64::new(0));
+    let video = {
+        let conn = conn.clone();
+        let ui_tx = ui_tx.clone();
+        let (frames, bytes) = (frames.clone(), bytes.clone());
+        tokio::spawn(async move {
+            let mut stream = conn.accept_uni().await?;
+            let mut hdr = [0u8; VideoHeader::SIZE];
+            loop {
+                stream.read_exact(&mut hdr).await?;
+                let h = VideoHeader::from_bytes(&hdr);
+                if h.len > VideoHeader::MAX_FRAME {
+                    bail!("oversized video frame");
+                }
+                let mut msg = Vec::with_capacity(14 + h.len as usize);
+                msg.push(1u8);
+                msg.push(h.flags);
+                msg.extend_from_slice(&h.width.to_le_bytes());
+                msg.extend_from_slice(&h.height.to_le_bytes());
+                msg.extend_from_slice(&h.capture_us.to_le_bytes());
+                let start = msg.len();
+                msg.resize(start + h.len as usize, 0);
+                stream.read_exact(&mut msg[start..]).await?;
+                frames.fetch_add(1, Ordering::Relaxed);
+                bytes.fetch_add(h.len as u64, Ordering::Relaxed);
+                if ui_tx.send(Message::binary(msg)).await.is_err() {
+                    break;
+                }
+            }
+            anyhow::Ok(())
+        })
+    };
+
+    // Local clipboard → host.
+    let sync_clipboard = store.settings().sync_clipboard;
+    let (clip_in_tx, clip_in_rx) = crossbeam_channel::unbounded::<String>();
+    let clip_stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let clip_thread = if sync_clipboard {
+        let ctl = ctl_tx.clone();
+        let stop = clip_stop.clone();
+        Some(std::thread::spawn(move || {
+            let mut cb = prism_platform::Clipboard::new();
+            let mut last = cb.get_text().unwrap_or_default();
+            while !stop.load(Ordering::Relaxed) {
+                match clip_in_rx.recv_timeout(Duration::from_millis(400)) {
+                    Ok(t) => {
+                        if t != last {
+                            cb.set_text(&t);
+                            last = t;
+                        }
+                    }
+                    Err(crossbeam_channel::RecvTimeoutError::Disconnected) => break,
+                    Err(_) => {}
+                }
+                if let Some(now) = cb.get_text() {
+                    if now != last && now.len() <= 1_000_000 {
+                        last = now.clone();
+                        if ctl.send(ClientMsg::Clipboard(now)).is_err() {
+                            break;
+                        }
+                    }
+                }
+            }
+        }))
+    } else {
+        None
+    };
+
+    let mut stats_tick = tokio::time::interval(Duration::from_secs(1));
+    let mut last_stats = Instant::now();
+    tokio::pin!(video);
+
+    let reason = loop {
+        tokio::select! {
+            msg = read_msg::<HostMsg>(&mut ctl_recv) => match msg {
+                Ok(HostMsg::VideoFormat { width, height, display }) => send_json(&ui_tx, json!({"t":"format","d":{"width":width,"height":height,"display":display}})),
+                Ok(HostMsg::Displays(d)) => send_json(&ui_tx, json!({"t":"displays","d":d})),
+                Ok(HostMsg::Clipboard(text)) => {
+                    if sync_clipboard { let _ = clip_in_tx.send(text); }
+                    send_json(&ui_tx, json!({"t":"clipboard"}));
+                }
+                Ok(HostMsg::Notice(n)) => send_json(&ui_tx, json!({"t":"notice","d":n})),
+                Ok(HostMsg::Bye { reason }) => break reason,
+                Ok(HostMsg::Pong { .. }) => {}
+                Ok(other) => tracing::debug!("ignoring {other:?}"),
+                Err(e) => break format!("Connection lost: {e}"),
+            },
+            incoming = ws_rx.next() => match incoming {
+                Some(Ok(Message::Text(t))) => match serde_json::from_str::<UiIn>(&t) {
+                    Ok(UiIn::Input(ev)) => { let _ = ctl_tx.send(ClientMsg::Input(ev)); }
+                    Ok(UiIn::Settings(s)) => { let _ = ctl_tx.send(ClientMsg::Settings(s)); }
+                    Ok(UiIn::Keyframe) => { let _ = ctl_tx.send(ClientMsg::RequestKeyframe); }
+                    Ok(UiIn::Bye) => { let _ = ctl_tx.send(ClientMsg::Bye); break "You disconnected".into(); }
+                    Err(e) => tracing::debug!("bad UI message {t}: {e}"),
+                },
+                Some(Ok(Message::Close(_))) | None => { let _ = ctl_tx.send(ClientMsg::Bye); break "Session window closed".into(); }
+                Some(Ok(_)) => {}
+                Some(Err(e)) => break format!("Session window error: {e}"),
+            },
+            v = &mut video => break match v {
+                Ok(Ok(())) => "Video stream ended".into(),
+                Ok(Err(e)) => format!("Connection lost: {e}"),
+                Err(e) => format!("Video task failed: {e}"),
+            },
+            e = conn.closed() => break format!("Disconnected: {e}"),
+            _ = stats_tick.tick() => {
+                let secs = last_stats.elapsed().as_secs_f64().max(0.001);
+                last_stats = Instant::now();
+                let f = frames.swap(0, Ordering::Relaxed) as f64 / secs;
+                let kbps = bytes.swap(0, Ordering::Relaxed) as f64 * 8.0 / 1000.0 / secs;
+                let path = conn.stats().path;
+                send_json(&ui_tx, json!({"t":"stats","d":{
+                    "rtt_ms": conn.rtt().as_secs_f64() * 1000.0,
+                    "fps": f,
+                    "kbps": kbps,
+                    "lost": path.lost_packets,
+                    "cwnd": path.cwnd,
+                }}));
+            }
+        }
+    };
+
+    send_json(&ui_tx, json!({"t":"ended","d":reason}));
+    clip_stop.store(true, Ordering::Relaxed);
+    drop(clip_in_tx);
+    drop(ctl_tx);
+    let _ = tokio::time::timeout(Duration::from_millis(300), ctl_writer).await;
+    drop(ui_tx);
+    let _ = tokio::time::timeout(Duration::from_millis(300), ws_writer).await;
+    if let Some(t) = clip_thread {
+        let _ = tokio::task::spawn_blocking(move || t.join()).await;
+    }
+    Ok(reason)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn targets() {
+        assert!(matches!(parse_target("123 456 789"), Target::Id(id) if id == "123456789"));
+        assert!(matches!(parse_target("192.168.1.4"), Target::Address(_)));
+        assert!(matches!(parse_target("my-mac.local"), Target::Address(_)));
+    }
+}

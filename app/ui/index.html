@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Prism</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script src="boot.js"></script>
+</head>
+<body>
+  <div class="backdrop" aria-hidden="true"><i></i><i></i><i></i></div>
+
+  <div class="app">
+    <!-- In-app title bar: drag anywhere that isn't a control -->
+    <header class="titlebar" id="titlebar" data-tauri-drag-region>
+      <div class="brand" data-tauri-drag-region><span class="mark" data-icon="prism"></span>Prism</div>
+      <nav class="tabs" id="tabs" role="tablist" aria-label="Sections">
+        <span class="tab-glider" id="glider"></span>
+        <button class="tab active" role="tab" data-view="home">Home</button>
+        <button class="tab" role="tab" data-view="devices">Devices</button>
+        <button class="tab" role="tab" data-view="activity">Activity</button>
+        <button class="tab" role="tab" data-view="settings">Settings</button>
+      </nav>
+      <div class="drag" data-tauri-drag-region></div>
+      <form class="quick" id="quickForm" autocomplete="off" role="search">
+        <span data-icon="search"></span>
+        <input id="quickTarget" placeholder="Connect to ID or address" spellcheck="false" aria-label="Connect to ID or address" />
+        <span class="kbd" id="quickKbd">Ctrl K</span>
+      </form>
+      <div class="chip-status" id="statusChip" title="Incoming connections"><span class="dot"></span><span class="label">Starting…</span></div>
+      <button class="icon-btn" id="themeBtn" title="Switch theme" aria-label="Switch theme"></button>
+      <div class="wincontrols">
+        <button class="wc" id="wcMin" title="Minimize" aria-label="Minimize"><svg viewBox="0 0 10 10"><path d="M0 5h10" stroke="currentColor" stroke-width="1"/></svg></button>
+        <button class="wc" id="wcMax" title="Maximize" aria-label="Maximize"></button>
+        <button class="wc close" id="wcClose" title="Close" aria-label="Close"><svg viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10" stroke="currentColor" stroke-width="1"/></svg></button>
+      </div>
+    </header>
+
+    <main class="content" id="content">
+      <!-- ================= HOME ================= -->
+      <section class="view active" id="view-home">
+        <div class="live" id="liveBanner" hidden style="--i:0"></div>
+
+        <div class="grid-hero" style="--i:1">
+          <div class="surface panel">
+            <div class="panel-head">
+              <div><h3>This device</h3><p>Share these so someone can connect to you.</p></div>
+              <div class="spacer"></div>
+              <span class="tag" id="readyTag"><span class="dot"></span>Starting</span>
+            </div>
+            <div class="idblock">
+              <div>
+                <div class="field-label"><span class="lbl">Your ID</span><button class="icon-btn sm" id="idCopy" title="Copy ID" data-icon="copy"></button></div>
+                <div class="big-id selectable tabular" id="myId">— — —</div>
+              </div>
+              <div class="sep"></div>
+              <div>
+                <div class="field-label">
+                  <span class="lbl">One-time password</span>
+                  <button class="icon-btn sm" id="pwReveal" title="Show password"></button>
+                  <button class="icon-btn sm" id="pwCopy" title="Copy password" data-icon="copy"></button>
+                  <button class="icon-btn sm" id="pwNew" title="New password" data-icon="refresh"></button>
+                </div>
+                <div class="big-pw selectable" id="myPw">••••••••</div>
+              </div>
+            </div>
+            <div class="device-foot">
+              <button class="btn primary sm" id="inviteBtn" data-icon="link">Copy invite</button>
+              <span class="meta" id="deviceMeta"></span>
+            </div>
+          </div>
+
+          <form class="surface panel connect-card" id="inlineConnect" autocomplete="off">
+            <div class="panel-head"><div><h3>Control a device</h3><p>Enter the partner's ID or IP address and their password.</p></div></div>
+            <div class="form-grid">
+              <input class="input mono" id="iTarget" placeholder="Partner ID or address" spellcheck="false" required aria-label="Partner ID or address" />
+              <input class="input mono" id="iPassword" placeholder="Password" type="password" spellcheck="false" required aria-label="Password" />
+              <div class="form-row">
+                <div class="seg" id="iQuality" title="Picture quality"><button type="button" data-v="Speed">Speed</button><button type="button" data-v="Balanced">Balanced</button><button type="button" data-v="Sharp">Sharp</button></div>
+                <button class="btn primary" type="submit" id="iGo">Connect<span data-icon="arrowRight"></span></button>
+              </div>
+              <div class="error" id="iError" hidden></div>
+              <div class="note" id="iNote" hidden><span class="spin" style="border-color:var(--accent-ring);border-top-color:var(--accent)"></span><span id="iNoteText"></span></div>
+            </div>
+          </form>
+        </div>
+
+        <div class="h-section" style="--i:2"><h2>Nearby</h2><span class="hint" id="nearbyHint">Looking for devices on your network…</span></div>
+        <div class="cards fit" id="homeCards" style="--i:3"></div>
+
+        <div class="grid-2" style="--i:4">
+          <div class="surface panel">
+            <div class="panel-head"><h3>Session quality</h3><div class="spacer"></div><span class="tag" id="chartTag">No live session</span></div>
+            <div class="chart" id="chart"></div>
+            <div class="legend"><span><i style="background:color-mix(in srgb,var(--accent) 45%,transparent)"></i>Frames per second (left)</span><span><i style="background:var(--accent)"></i>Round-trip latency, ms (right)</span></div>
+          </div>
+          <div class="promo" id="promo">
+            <div class="promo-inner">
+              <div>
+                <div class="eyebrow">Unattended access</div>
+                <h4 id="promoTitle">Reach this device when nobody's at it</h4>
+                <p id="promoText">Set a permanent password. It's verified with SPAKE2, so it never crosses the network.</p>
+              </div>
+              <div class="row">
+                <button class="btn light sm" id="promoBtn">Set up</button>
+                <button class="btn outline sm" id="promoCopy" data-icon="copy">Copy ID</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="surface panel" style="--i:5">
+          <div class="panel-head"><h3>Recent</h3><div class="spacer"></div><button class="btn ghost sm" id="seeAll">View all<span data-icon="chevron"></span></button></div>
+          <div class="list" id="homeRecent"></div>
+        </div>
+      </section>
+
+      <!-- ================= DEVICES ================= -->
+      <section class="view" id="view-devices">
+        <div class="h-section" style="--i:0"><h2>On this network</h2><span class="hint">Prism devices found automatically</span></div>
+        <div class="cards" id="allCards" style="--i:1"></div>
+        <div class="surface panel" style="--i:2">
+          <div class="panel-head"><div><h3>Recent connections</h3><p>Devices you've controlled. Reconnect with one click.</p></div></div>
+          <div class="list" id="recentList"></div>
+        </div>
+      </section>
+
+      <!-- ================= ACTIVITY ================= -->
+      <section class="view" id="view-activity">
+        <div class="surface panel" style="--i:0">
+          <div class="panel-head">
+            <h3>Session log</h3>
+            <div class="spacer"></div>
+            <div class="seg" id="actFilter"><button class="on" data-v="all">All</button><button data-v="incoming">Incoming</button><button data-v="outgoing">Outgoing</button><button data-v="failed">Failed</button></div>
+            <button class="btn danger-soft sm" id="clearHistory">Clear</button>
+          </div>
+          <div class="table" id="fullTable"></div>
+        </div>
+      </section>
+
+      <!-- ================= SETTINGS ================= -->
+      <section class="view" id="view-settings">
+        <div class="settings" style="--i:0">
+          <nav class="settings-nav" id="settingsNav">
+            <button data-target="set-security" class="on"><span data-icon="shield"></span>Security</button>
+            <button data-target="set-hosting"><span data-icon="wifi"></span>Connections</button>
+            <button data-target="set-session"><span data-icon="monitor"></span>Sessions</button>
+            <button data-target="set-device"><span data-icon="layers"></span>Device &amp; about</button>
+          </nav>
+          <div class="settings-body">
+            <div class="surface panel" id="set-security">
+              <div class="panel-head"><h3>Security</h3></div>
+              <div class="setting"><div class="txt"><b>Ask before someone connects</b><small>When the one-time password is used, you approve each session. The permanent password skips this.</small></div><label class="switch"><input type="checkbox" data-setting="ask_before_accept" /><span></span></label></div>
+              <div class="setting"><div class="txt"><b>New one-time password after each session</b><small>A password that's been used can't be reused.</small></div><label class="switch"><input type="checkbox" data-setting="rotate_password" /><span></span></label></div>
+              <div class="setting"><div class="txt"><b>Permanent password</b><small id="permSub">Not set</small></div><button class="btn secondary sm" id="permBtn">Set</button></div>
+              <div class="setting"><div class="txt"><b>Security fingerprint</b><small>Compare with the other device to rule out interception.</small><div class="fp selectable" id="fingerprint" style="margin-top:6px"></div></div></div>
+            </div>
+            <div class="surface panel" id="set-hosting">
+              <div class="panel-head"><h3>Connections</h3></div>
+              <div class="setting"><div class="txt"><b>Allow incoming connections</b><small>Others can view and control this device with your ID and password.</small></div><label class="switch"><input type="checkbox" data-setting="hosting_enabled" /><span></span></label></div>
+              <div class="setting"><div class="txt"><b>Visible on this network</b><small>Nearby Prism devices can find you by ID.</small></div><label class="switch"><input type="checkbox" data-setting="discoverable" /><span></span></label></div>
+              <div class="setting"><div class="txt"><b>Keep this device awake</b><small>Stops the computer from sleeping while it accepts connections, and keeps the screen on during a session.</small></div><label class="switch"><input type="checkbox" data-setting="keep_awake" /><span></span></label></div>
+              <div class="setting"><div class="txt"><b>Wake from sleep</b><small>If a device you've connected to before is asleep, Prism sends a Wake-on-LAN signal and retries for 45 seconds. Turn it on for the sleeping device. Windows: Device Manager › network adapter › Power Management › "Allow this device to wake the computer". macOS: System Settings › Battery (or Energy) › Options › "Wake for network access". Works on the same network; Ethernet is most reliable.</small></div></div>
+              <div class="setting"><div class="txt"><b>Keep running in the tray</b><small>Closing the window keeps this device reachable.</small></div><label class="switch"><input type="checkbox" data-setting="keep_in_tray" /><span></span></label></div>
+              <div class="setting"><div class="txt"><b>Port</b><small>UDP. Forward it on your router to connect from outside your network.</small></div><input class="input mono" id="setPort" inputmode="numeric" maxlength="5" style="width:110px" /></div>
+            </div>
+            <div class="surface panel" id="set-session">
+              <div class="panel-head"><h3>Sessions</h3></div>
+              <div class="setting"><div class="txt"><b>Default quality</b><small>Speed lowers resolution for the least delay. Sharp keeps text crisp.</small></div><div class="seg" id="setQuality"><button data-v="Speed">Speed</button><button data-v="Balanced">Balanced</button><button data-v="Sharp">Sharp</button></div></div>
+              <div class="setting"><div class="txt"><b>Default frame rate</b><small>Higher feels smoother and uses more bandwidth.</small></div><div class="seg" id="setFps"><button data-v="30">30</button><button data-v="60">60</button><button data-v="120">120</button></div></div>
+              <div class="setting"><div class="txt"><b>Swap Ctrl and ⌘ between Windows and Mac</b><small>Ctrl+C on Windows becomes ⌘C on a Mac, and the other way round.</small></div><label class="switch"><input type="checkbox" data-setting="auto_swap_ctrl_cmd" /><span></span></label></div>
+              <div class="setting"><div class="txt"><b>Sync clipboard</b><small>Copy on one device, paste on the other (text).</small></div><label class="switch"><input type="checkbox" data-setting="sync_clipboard" /><span></span></label></div>
+            </div>
+            <div class="surface panel" id="set-device">
+              <div class="panel-head"><h3>Device &amp; about</h3></div>
+              <div class="setting"><div class="txt"><b>Device name</b><small>Shown to people you connect with.</small></div><input class="input" id="setName" maxlength="48" /></div>
+              <div class="setting"><div class="txt"><b>Permissions</b><small id="permState">Checking…</small></div><button class="btn secondary sm" id="permRequest">Review</button></div>
+              <div class="setting"><div class="txt"><b>Prism <span id="version"></span></b><small>Free and open source (MIT). Built in Rust with QUIC, OpenH264 and WebCodecs.</small></div></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Connect (from a card / title bar) -->
+  <div class="scrim" id="connectScrim">
+    <form class="modal" id="connectForm" autocomplete="off">
+      <h3 id="connectTitle">Connect to a device</h3>
+      <p class="lead">Enter the password shown on the other device.</p>
+      <div class="field"><label for="cTarget">ID or address</label><input class="input mono" id="cTarget" spellcheck="false" required /></div>
+      <div class="field"><label for="cPassword">Password</label><input class="input mono" id="cPassword" type="password" spellcheck="false" required /></div>
+      <div class="field"><label>Quality</label><div class="seg" id="cQuality"><button type="button" data-v="Speed">Speed</button><button type="button" data-v="Balanced">Balanced</button><button type="button" data-v="Sharp">Sharp</button></div></div>
+      <div class="error" id="cError" hidden></div>
+      <div class="note" id="cNote" hidden><span class="spin" style="border-color:var(--accent-ring);border-top-color:var(--accent)"></span><span id="cNoteText"></span></div>
+      <div class="actions">
+        <button type="button" class="btn ghost" id="cCancel">Cancel</button>
+        <button type="submit" class="btn primary" id="cGo">Connect</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Incoming request -->
+  <div class="scrim" id="reqScrim">
+    <div class="modal request" role="alertdialog" aria-labelledby="reqTitle">
+      <div class="ring">
+        <svg viewBox="0 0 84 84"><circle class="track" cx="42" cy="42" r="40"/><circle class="prog" id="reqRing" cx="42" cy="42" r="40" stroke-dasharray="251.3" stroke-dashoffset="0"/></svg>
+        <div class="avatar" id="reqAvatar">?</div>
+      </div>
+      <h3 id="reqTitle">Someone wants to connect</h3>
+      <div class="meta" id="reqMeta"></div>
+      <p class="lead" style="margin:0">They entered your one-time password. If you accept, they'll see your screen and can use your mouse and keyboard.</p>
+      <div class="actions">
+        <button class="btn secondary" id="reqDeny">Decline</button>
+        <button class="btn primary" id="reqAllow">Accept</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Permanent password -->
+  <div class="scrim" id="pwScrim">
+    <form class="modal" id="pwForm" autocomplete="off">
+      <h3>Unattended access</h3>
+      <p class="lead">With a permanent password you can reach this device without someone reading out a code. It's verified with SPAKE2, so it never crosses the network.</p>
+      <div class="field"><label for="pPassword">Permanent password</label><input class="input mono" id="pPassword" type="password" minlength="8" placeholder="At least 8 characters" /></div>
+      <div class="error" id="pError" hidden></div>
+      <div class="actions">
+        <button type="button" class="btn danger-soft" id="pClear">Remove</button>
+        <div class="spacer"></div>
+        <button type="button" class="btn ghost" id="pCancel">Cancel</button>
+        <button type="submit" class="btn primary">Save</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+
+  <script src="icons.js"></script>
+  <script src="chrome.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

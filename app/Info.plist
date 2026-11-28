@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>NSScreenCaptureUsageDescription</key>
+  <string>Prism shares this screen with the person you let connect.</string>
+  <key>NSAppleEventsUsageDescription</key>
+  <string>Prism lets an authorised viewer control this Mac.</string>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>Prism finds and connects to your other devices on this network.</string>
+  <key>NSBonjourServices</key>
+  <array>
+    <string>_prism-rd._udp</string>
+  </array>
+</dict>
+</plist>

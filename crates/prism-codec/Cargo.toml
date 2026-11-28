@@ -1,0 +1,10 @@
+[package]
+name = "prism-codec"
+description = "Low-latency H.264 encoding and colour conversion for Prism"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+openh264.workspace = true
