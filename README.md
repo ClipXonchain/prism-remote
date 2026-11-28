@@ -12,9 +12,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/ClipXonchain/prism-remote/releases/latest"><img src="https://img.shields.io/badge/Download_for-Windows-5b49ff?style=for-the-badge&logo=windows11&logoColor=white" alt="Download for Windows" /></a>
+  <a href="https://github.com/ClipXonchain/prism-remote/releases/latest"><img src="https://img.shields.io/badge/Download_for-Windows-5b49ff?style=for-the-badge" alt="Download for Windows" /></a>
   &nbsp;
-  <a href="https://github.com/ClipXonchain/prism-remote/releases/latest"><img src="https://img.shields.io/badge/Download_for-macOS-15172c?style=for-the-badge&logo=apple&logoColor=white" alt="Download for macOS" /></a>
+  <a href="https://github.com/ClipXonchain/prism-remote/releases/latest"><img src="https://img.shields.io/badge/Download_for-macOS-15172c?style=for-the-badge" alt="Download for macOS" /></a>
 </p>
 
 <p align="center">
@@ -115,16 +115,18 @@ Then read **[Getting started](docs/getting-started.md)**. It takes about two min
 
 ```mermaid
 flowchart LR
-    subgraph Host["Host (being controlled)"]
-        C[Screen capture<br/>DXGI · ScreenCaptureKit] --> E[Colour convert<br/>+ H.264 encode]
-        I[Input injection<br/>SendInput · CGEvent]
+    subgraph Host["Host · being controlled"]
+        direction TB
+        C["Screen capture"] --> E["H.264 encode"]
+        I["Input injection"]
     end
-    subgraph Viewer["Viewer (controlling)"]
-        D[GPU decode<br/>WebCodecs] --> S[Session window]
-        S --> K[Mouse · keyboard]
+    subgraph Viewer["Viewer · controlling"]
+        direction TB
+        D["GPU decode"] --> S["Session window"]
+        K["Mouse and keyboard"]
     end
-    E -- "video stream (QUIC)" --> D
-    K -- "control stream (QUIC)" --> I
+    E -- "video" --> D
+    K -- "input" --> I
 ```
 
 Every session is a single encrypted QUIC connection with two streams: one for video, one for input and control, so a large video frame never delays a click. For the full design, see **[Architecture](docs/architecture.md)**.
