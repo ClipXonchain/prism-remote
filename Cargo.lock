@@ -3449,7 +3449,7 @@ checksum = "925383efa346730478fb4838dbe9137d2a47675ad789c546d150a6e1dd4ab31c"
 
 [[package]]
 name = "prism-app"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "parking_lot",
@@ -3468,7 +3468,7 @@ dependencies = [
 
 [[package]]
 name = "prism-codec"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "openh264",
@@ -3476,7 +3476,7 @@ dependencies = [
 
 [[package]]
 name = "prism-core"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "crossbeam-channel",
@@ -3490,6 +3490,7 @@ dependencies = [
  "prism-codec",
  "prism-platform",
  "prism-proto",
+ "prism-server",
  "quinn",
  "rand 0.8.8",
  "rcgen",
@@ -3505,7 +3506,7 @@ dependencies = [
 
 [[package]]
 name = "prism-platform"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "arboard",
@@ -3519,11 +3520,31 @@ dependencies = [
 
 [[package]]
 name = "prism-proto"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "postcard",
  "serde",
+]
+
+[[package]]
+name = "prism-server"
+version = "0.2.0"
+dependencies = [
+ "anyhow",
+ "hex",
+ "parking_lot",
+ "prism-proto",
+ "quinn",
+ "rand 0.8.8",
+ "rcgen",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]
@@ -4919,6 +4940,7 @@ dependencies = [
  "libc",
  "mio",
  "pin-project-lite",
+ "signal-hook-registry",
  "socket2 0.6.5",
  "tokio-macros",
  "windows-sys 0.61.2",

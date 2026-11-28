@@ -84,6 +84,35 @@ pub fn client_config() -> Result<quinn::ClientConfig> {
     Ok(cfg)
 }
 
+/// Client config for the connection server. Hosts present their device
+/// certificate so the server can tie their ID to it; viewers don't.
+pub fn rdv_client_config(identity: Option<(&[u8], &[u8])>) -> Result<quinn::ClientConfig> {
+    let provider = provider();
+    let builder = rustls::ClientConfig::builder_with_provider(provider.clone())
+        .with_protocol_versions(&[&rustls::version::TLS13])?
+        .dangerous()
+        .with_custom_certificate_verifier(Arc::new(PeerKeyVerifier(provider)));
+    let mut tls = match identity {
+        Some((cert, key)) => builder.with_client_auth_cert(
+            vec![CertificateDer::from(cert.to_vec())],
+            PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key.to_vec())),
+        )?,
+        None => builder.with_no_client_auth(),
+    };
+    tls.alpn_protocols = vec![prism_proto::rdv::ALPN.to_vec()];
+    let mut cfg = quinn::ClientConfig::new(Arc::new(QuicClientConfig::try_from(tls)?));
+    let mut t = quinn::TransportConfig::default();
+    // Frequent enough to keep home-router NAT mappings open.
+    t.keep_alive_interval(Some(Duration::from_secs(10)));
+    t.max_idle_timeout(Some(Duration::from_secs(40).try_into().expect("valid idle timeout")));
+    t.stream_receive_window((16u32 * 1024 * 1024).into());
+    t.receive_window((32u32 * 1024 * 1024).into());
+    t.send_window(32 * 1024 * 1024);
+    t.congestion_controller_factory(Arc::new(quinn::congestion::BbrConfig::default()));
+    cfg.transport_config(Arc::new(t));
+    Ok(cfg)
+}
+
 /// Accepts any (self-signed) certificate but still checks the handshake
 /// signature, proving the peer owns the key whose fingerprint we bind into
 /// password confirmation.

@@ -54,6 +54,7 @@ struct SettingsView {
     ask_before_accept: bool,
     keep_in_tray: bool,
     keep_awake: bool,
+    relay_server: Option<String>,
 }
 
 impl From<Settings> for SettingsView {
@@ -71,6 +72,7 @@ impl From<Settings> for SettingsView {
             ask_before_accept: s.ask_before_accept,
             keep_in_tray: s.keep_in_tray,
             keep_awake: s.keep_awake,
+            relay_server: s.relay_server,
         }
     }
 }
@@ -89,6 +91,8 @@ struct SettingsPatch {
     ask_before_accept: Option<bool>,
     keep_in_tray: Option<bool>,
     keep_awake: Option<bool>,
+    /// `Some("")` turns internet access off.
+    relay_server: Option<String>,
     /// `Some("")` clears the permanent password.
     permanent_password: Option<String>,
 }
@@ -134,7 +138,11 @@ async fn update_settings(state: State<'_, AppState>, patch: SettingsPatch) -> Re
             return Err("A permanent password needs at least 8 characters.".into());
         }
     }
-    let restart_needed = patch.port.is_some() || patch.hosting_enabled.is_some() || patch.discoverable.is_some() || patch.device_name.is_some();
+    let restart_needed = patch.port.is_some()
+        || patch.hosting_enabled.is_some()
+        || patch.discoverable.is_some()
+        || patch.device_name.is_some()
+        || patch.relay_server.is_some();
     let power_changed = patch.keep_awake.is_some();
     let s = state
         .core
@@ -175,6 +183,9 @@ async fn update_settings(state: State<'_, AppState>, patch: SettingsPatch) -> Re
             }
             if let Some(v) = patch.keep_awake {
                 s.keep_awake = v;
+            }
+            if let Some(v) = &patch.relay_server {
+                s.relay_server = Some(v.trim().to_string()).filter(|v| !v.is_empty());
             }
             if let Some(v) = &patch.permanent_password {
                 s.permanent_password = Some(v.clone()).filter(|p| !p.is_empty());

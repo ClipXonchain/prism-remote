@@ -132,7 +132,8 @@ function renderOverview() {
   $("#readyTag").innerHTML = `<span class="dot ${dot}"></span>${esc(tag)}`;
 
   const where = o.address ? `${o.address}:${o.settings.port}` : `port ${o.settings.port}`;
-  $("#deviceMeta").innerHTML = `${icon(osIcon(o.os))}<span>${esc(o.name)} · ${esc(where)}</span>` +
+  const inet = h.internet?.state === "online" ? `<span class="pillt in" title="Reachable by ID over the internet">Internet on</span>` : "";
+  $("#deviceMeta").innerHTML = `${icon(osIcon(o.os))}<span>${esc(o.name)} · ${esc(where)}</span>${inet}` +
     (state.failedAttempts ? `<span class="pillt fail" title="Wrong passwords since Prism started">${state.failedAttempts} failed ${state.failedAttempts === 1 ? "attempt" : "attempts"}</span>` : "");
 
   renderLive();
@@ -347,6 +348,15 @@ function renderSettings() {
   if (document.activeElement !== $("#setName")) $("#setName").value = s.device_name || "";
   $("#setName").placeholder = state.overview.name;
   if (document.activeElement !== $("#setPort")) $("#setPort").value = s.port;
+  if (document.activeElement !== $("#setServer")) $("#setServer").value = s.relay_server || "";
+  const net = state.overview.host.internet || { state: "off" };
+  const netText = {
+    off: s.relay_server ? "Not connected" : "Off: reachable on this network only",
+    connecting: `Connecting to ${net.server || s.relay_server}…`,
+    online: `Online: reachable from anywhere by ID (public address ${net.public_addr || "unknown"})`,
+    error: `Can't reach the server: ${net.error || "unknown error"}. Retrying…`,
+  }[net.state] || "";
+  $("#netState").innerHTML = `<span class="dot ${net.state === "online" ? "ok" : net.state === "error" ? "bad" : net.state === "connecting" ? "warn" : ""}"></span>${esc(netText)}`;
   setSeg("#setQuality", s.default_quality);
   setSeg("#setFps", String(s.default_fps));
 }
@@ -506,6 +516,14 @@ $$("[data-setting]").forEach((el) => (el.onchange = async () => {
   catch (err) { toast(String(err), "bad"); el.checked = !el.checked; }
 }));
 $("#setName").onchange = async (e) => { await api("update_settings", { patch: { device_name: e.target.value } }); refreshOverview(); toast("Device name saved"); };
+$("#setServer").onchange = async (e) => {
+  const v = e.target.value.trim();
+  try {
+    await api("update_settings", { patch: { relay_server: v } });
+    toast(v ? `Connecting to ${v}…` : "Internet access turned off", "info");
+  } catch (err) { toast(String(err), "bad"); }
+  refreshOverview();
+};
 $("#setPort").onchange = async (e) => {
   const port = Number(e.target.value);
   if (!(port >= 1024 && port <= 65535)) { toast("Use a port between 1024 and 65535", "bad"); return refreshOverview(); }

@@ -95,6 +95,47 @@ cd app && cargo tauri build
 
 GitHub Actions (`.github/workflows/build.yml`) builds and tests on Windows x64, macOS arm64 and macOS x64, and uploads the installers.
 
+## Connect over the internet
+
+On the same network, Prism finds devices by ID automatically. To connect by ID **from anywhere**, with no port forwarding, run a small **connection server** (`prism-server`) on any machine with a public IP, and enter its address on both devices under *Settings → Connections → Connection server*.
+
+```
+ viewer ──┐                           ┌── host
+          │ 1. "where is 482 913 075?" │  (stays registered, keeps its NAT open)
+          └──────► prism-server ◄──────┘
+                    │ 2. tells both sides each other's public address
+ viewer ◄═════════ direct, peer-to-peer (UDP hole punching) ═════════► host
+ viewer ◄═══ 3. if direct fails: relayed through the server ═══► host
+             (still end-to-end encrypted: the server only forwards ciphertext)
+```
+
+- **Direct first.** Most home routers allow hole punching, so video flows peer-to-peer at full speed, and the server only introduces the two sides.
+- **Relay fallback.** Behind strict NATs (some mobile or corporate networks), the session runs through a tunnel in the server. The Prism session inside keeps its own TLS 1.3 and SPAKE2 password check, so the server never sees your screen, input or password. The session window shows **Direct** or **Relay**.
+- **ID ownership.** The first device to register an ID owns it. The server ties the ID to that device's certificate, so another machine can't take it over.
+
+### Run the server
+
+You need any small Linux VPS or always-on machine with a public IP and **UDP port 47801** open in its firewall. It uses very little CPU. Relayed sessions use about 2–10 Mbit/s each, so prefer a host with generous traffic.
+
+**Option 1: prebuilt binary** (from the [Releases](../../releases) page)
+```sh
+tar xzf prism-server-linux-x64.tar.gz
+sudo cp prism-server /usr/local/bin/
+sudo cp prism-server.service /etc/systemd/system/
+sudo systemctl enable --now prism-server
+sudo ufw allow 47801/udp        # if you use ufw
+```
+
+**Option 2: Docker**
+```sh
+docker build -f deploy/Dockerfile -t prism-server .
+docker run -d --name prism-server --restart unless-stopped -p 47801:47801/udp -v prism-data:/data prism-server
+```
+
+Then, on every device: *Settings → Connections → Connection server* → `your-server-ip-or-domain`. The status line turns green ("Online: reachable from anywhere by ID"). Connect by typing the other device's ID.
+
+Cloud providers often have a separate firewall ("security group") in their web console. Allow **UDP 47801** there too.
+
 ## Security model, risks and limits
 
 **How a connection is protected**
@@ -110,7 +151,8 @@ GitHub Actions (`.github/workflows/build.yml`) builds and tests on Windows x64, 
 **Risks to be aware of**
 
 - **A permanent password gives full control without anyone approving.** Use a long one: 12+ characters, not reused anywhere. Remove it when you don't need unattended access. Anyone who knows it, on a network that can reach the device, can control it.
-- **Opening the port to the internet** (router port forwarding) exposes Prism to the whole internet. Prism's password checks and rate limit still apply, but a VPN (Tailscale or WireGuard) is safer: only your devices can reach the port at all.
+- **Your connection server can see metadata**: which device IDs are online, their public IP addresses, and when someone connects. It can't see session content or passwords. Run it yourself, and don't share it with people you don't trust.
+- **Opening the Prism port on your router** (instead of using a connection server) exposes Prism to the whole internet. Password checks and the rate limit still apply, but a connection server or a VPN (Tailscale, WireGuard) is safer.
 - **No identity check beyond the password yet.** Prism doesn't remember a host's fingerprint, so it won't warn you if a device's key changes. Compare fingerprints manually for sensitive machines. Remembering trusted devices is on the roadmap.
 - **Clipboard sync sends text both ways.** Anything you copy during a session (including passwords) reaches the other computer. Turn it off in *Settings → Sessions* if that matters.
 - **Unsigned builds.** The installers aren't code-signed or notarized yet, so Windows SmartScreen and macOS Gatekeeper warn on first launch. Download only from this repo's Releases.
@@ -118,7 +160,7 @@ GitHub Actions (`.github/workflows/build.yml`) builds and tests on Windows x64, 
 
 **Current limits**
 
-- **Internet connections need port forwarding or a VPN.** There's no relay or NAT traversal yet, so a 9-digit ID only resolves on the same network.
+- **Connecting by ID over the internet needs a connection server** that you run yourself (see above). Without one, IDs only work on the same network.
 - **Windows lock screen and UAC prompts can't be controlled.** Windows only allows that from a system service, which is planned. Elevated (administrator) windows also ignore remote input unless Prism itself runs as administrator.
 - **macOS needs Screen Recording and Accessibility permission**, granted once by someone at the Mac. A locked Mac shows the login window but may not accept typing until unlocked.
 - **No audio, file transfer or multi-session hosting yet.** One viewer at a time.
@@ -149,7 +191,6 @@ Limits: Wake-on-LAN works on the local network, and Ethernet is the most reliabl
 ## Roadmap
 
 - Hardware encoding (Media Foundation / NVENC / Quick Sync on Windows, VideoToolbox on macOS) for single-digit-millisecond encode and lower CPU use
-- Rendezvous and relay server, plus UDP hole punching, so you can connect by ID across the internet
 - Windows service mode for the lock screen and UAC prompts
 - Audio, file transfer, and an onscreen chat/annotation layer
 - Linux host and viewer

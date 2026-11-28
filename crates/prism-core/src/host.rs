@@ -43,9 +43,21 @@ pub struct ActiveInfo {
     pub unattended: bool,
 }
 
+/// Reachability through the connection server (internet access by ID).
+#[derive(Serialize, Debug, Clone, Default)]
+pub struct InternetStatus {
+    /// "off", "connecting", "online" or "error".
+    pub state: String,
+    pub server: Option<String>,
+    /// Public address the server sees for this device.
+    pub public_addr: Option<String>,
+    pub error: Option<String>,
+}
+
 #[derive(Serialize, Debug, Clone)]
 pub struct HostStatus {
     pub input_blocked: bool,
+    pub internet: InternetStatus,
     pub listening: bool,
     pub port: u16,
     pub error: Option<String>,
@@ -68,6 +80,10 @@ pub struct Host {
     next_id: AtomicU64,
     approvals: Mutex<HashMap<u64, tokio::sync::oneshot::Sender<bool>>>,
     input_blocked: AtomicBool,
+    /// Endpoint that receives relayed sessions through the connection server.
+    tunnel: Mutex<Option<(Arc<crate::tunnel::TunnelSocket>, quinn::Endpoint)>>,
+    rendezvous: Mutex<Option<tokio::task::JoinHandle<()>>>,
+    internet: Mutex<InternetStatus>,
 }
 
 impl Host {
@@ -83,6 +99,9 @@ impl Host {
             next_id: AtomicU64::new(1),
             approvals: Mutex::new(HashMap::new()),
             input_blocked: AtomicBool::new(false),
+            tunnel: Mutex::new(None),
+            rendezvous: Mutex::new(None),
+            internet: Mutex::new(InternetStatus { state: "off".into(), ..Default::default() }),
         })
     }
 
@@ -100,6 +119,7 @@ impl Host {
     pub fn status(&self) -> HostStatus {
         HostStatus {
             input_blocked: self.input_blocked.load(Ordering::Relaxed),
+            internet: self.internet.lock().clone(),
             listening: self.endpoint.lock().is_some(),
             port: self.store.settings().port,
             error: self.last_error.lock().clone(),
@@ -111,27 +131,78 @@ impl Host {
         let _ = self.events.send(CoreEvent::HostStatus(self.status()));
     }
 
-    /// Starts (or restarts) listening. Must be called inside a Tokio runtime.
+    /// Starts listening, or applies changed settings to a running host.
+    /// Keeps the existing socket when the port is unchanged (re-binding right
+    /// after closing can fail while the old socket is still being released).
+    /// Must be called inside a Tokio runtime.
     pub fn start(self: &Arc<Self>) -> Result<()> {
-        self.stop();
         let settings = self.store.settings();
         if !settings.hosting_enabled {
-            self.emit_status();
+            self.stop();
             return Ok(());
         }
-        let cfg = crate::security::server_config(&self.store.cert_der, &self.store.key_der)?;
-        let addr = SocketAddr::from(([0, 0, 0, 0], settings.port));
-        let endpoint = match quinn::Endpoint::server(cfg, addr) {
-            Ok(ep) => ep,
-            Err(e) => {
-                let msg = format!("Port {} is unavailable: {e}", settings.port);
-                *self.last_error.lock() = Some(msg.clone());
-                self.emit_status();
-                bail!(msg);
+        let reusable = self
+            .endpoint
+            .lock()
+            .clone()
+            .filter(|ep| ep.local_addr().map(|a| a.port()).ok() == Some(settings.port));
+        let endpoint = match reusable {
+            Some(ep) => {
+                if let Some(task) = self.rendezvous.lock().take() {
+                    task.abort();
+                }
+                ep
+            }
+            None => {
+                self.stop();
+                let addr = SocketAddr::from(([0, 0, 0, 0], settings.port));
+                let mut attempt = 0;
+                let endpoint = loop {
+                    let cfg = crate::security::server_config(&self.store.cert_der, &self.store.key_der)?;
+                    match quinn::Endpoint::server(cfg, addr) {
+                        Ok(ep) => break ep,
+                        // A just-closed socket can take a moment to be released.
+                        Err(_) if attempt < 15 => {
+                            attempt += 1;
+                            std::thread::sleep(Duration::from_millis(100));
+                        }
+                        Err(e) => {
+                            let msg = format!("Port {} is unavailable: {e}", settings.port);
+                            *self.last_error.lock() = Some(msg.clone());
+                            self.emit_status();
+                            bail!(msg);
+                        }
+                    }
+                };
+                *self.last_error.lock() = None;
+                *self.endpoint.lock() = Some(endpoint.clone());
+                self.spawn_accept(endpoint.clone());
+
+                // Relayed sessions arrive on a second endpoint that runs over tunnels.
+                let tunnel = crate::tunnel::TunnelSocket::new(SocketAddr::from(([10, 77, 0, 1], settings.port)));
+                let tcfg = crate::security::server_config(&self.store.cert_der, &self.store.key_der)?;
+                let tendpoint = crate::tunnel::endpoint(tunnel.clone(), Some(tcfg))?;
+                self.spawn_accept(tendpoint.clone());
+                *self.tunnel.lock() = Some((tunnel, tendpoint));
+                endpoint
             }
         };
-        *self.last_error.lock() = None;
-        *self.endpoint.lock() = Some(endpoint.clone());
+
+        match settings.relay_server.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            Some(server) => {
+                let me = self.clone();
+                let server = server.to_string();
+                *self.internet.lock() = InternetStatus { state: "connecting".into(), server: Some(server.clone()), ..Default::default() };
+                *self.rendezvous.lock() = Some(tokio::spawn(async move { me.rendezvous_loop(endpoint, server).await }));
+            }
+            None => *self.internet.lock() = InternetStatus { state: "off".into(), ..Default::default() },
+        }
+        tracing::info!("hosting on udp/{}", settings.port);
+        self.emit_status();
+        Ok(())
+    }
+
+    fn spawn_accept(self: &Arc<Self>, endpoint: quinn::Endpoint) {
         let me = self.clone();
         tokio::spawn(async move {
             while let Some(incoming) = endpoint.accept().await {
@@ -143,13 +214,112 @@ impl Host {
                 });
             }
         });
-        tracing::info!("hosting on udp/{}", settings.port);
+    }
+
+    fn set_internet(&self, f: impl FnOnce(&mut InternetStatus)) {
+        f(&mut self.internet.lock());
         self.emit_status();
-        Ok(())
+    }
+
+    /// Stays registered with the connection server, reconnecting with backoff.
+    async fn rendezvous_loop(self: Arc<Self>, endpoint: quinn::Endpoint, server: String) {
+        let mut backoff = Duration::from_secs(2);
+        loop {
+            self.set_internet(|s| {
+                s.state = "connecting".into();
+                s.error = None;
+            });
+            let started = Instant::now();
+            match self.rendezvous_once(&endpoint, &server).await {
+                Ok(()) => tracing::info!("connection server closed the connection"),
+                Err(e) => {
+                    tracing::warn!("connection server: {e:#}");
+                    self.set_internet(|s| {
+                        s.state = "error".into();
+                        s.public_addr = None;
+                        s.error = Some(format!("{e:#}"));
+                    });
+                }
+            }
+            if started.elapsed() > Duration::from_secs(60) {
+                backoff = Duration::from_secs(2);
+            }
+            tokio::time::sleep(backoff).await;
+            backoff = (backoff * 2).min(Duration::from_secs(30));
+        }
+    }
+
+    async fn rendezvous_once(self: &Arc<Self>, endpoint: &quinn::Endpoint, server: &str) -> Result<()> {
+        use prism_proto::rdv::{ClientMsg as RdvClient, ServerMsg as RdvServer, VERSION};
+        let addr = crate::viewer::resolve_server(server).await?;
+        let cfg = crate::security::rdv_client_config(Some((&self.store.cert_der, &self.store.key_der)))?;
+        let conn = tokio::time::timeout(Duration::from_secs(10), endpoint.connect_with(cfg, addr, "prism-server")?)
+            .await
+            .context("the connection server didn't answer")??;
+        let (mut send, mut recv) = conn.open_bi().await?;
+        let port = self.store.settings().port;
+        let lan: Vec<SocketAddr> = crate::viewer::local_ipv4().map(|ip| SocketAddr::new(ip, port)).into_iter().collect();
+        write_msg(&mut send, &RdvClient::Register { version: VERSION, id: self.store.device_id(), lan }).await?;
+        match read_msg::<RdvServer>(&mut recv).await? {
+            RdvServer::Registered { public } => {
+                tracing::info!("reachable over the internet via {server} as {public}");
+                self.set_internet(|s| {
+                    s.state = "online".into();
+                    s.public_addr = Some(public.to_string());
+                    s.error = None;
+                });
+            }
+            RdvServer::Rejected { reason } => bail!(reason),
+            other => bail!("unexpected reply {other:?}"),
+        }
+        loop {
+            tokio::select! {
+                msg = read_msg::<RdvServer>(&mut recv) => match msg? {
+                    RdvServer::Punch { viewer_public, .. } => {
+                        // Outgoing packets open our NAT for the viewer's address;
+                        // the attempt itself is expected to fail.
+                        let ep = endpoint.clone();
+                        tokio::spawn(async move {
+                            if let Ok(cfg) = crate::security::client_config() {
+                                if let Ok(c) = ep.connect_with(cfg, viewer_public, "punch") {
+                                    let _ = tokio::time::timeout(Duration::from_secs(4), c).await;
+                                }
+                            }
+                        });
+                    }
+                    other => tracing::debug!("connection server: {other:?}"),
+                },
+                stream = conn.accept_bi() => {
+                    let (rsend, mut rrecv) = stream?;
+                    let me = self.clone();
+                    tokio::spawn(async move {
+                        match read_msg::<RdvServer>(&mut rrecv).await {
+                            Ok(RdvServer::RelayIncoming { session, viewer_public }) => {
+                                // Unique per session, but keeps the viewer's real IP
+                                // so lock-outs and the session log still work.
+                                let fake = SocketAddr::new(viewer_public.ip(), 1024 + (session % 60_000) as u16);
+                                if let Some((tunnel, _)) = me.tunnel.lock().as_ref() {
+                                    tunnel.add_route(fake, rsend, rrecv);
+                                }
+                            }
+                            other => tracing::debug!("unexpected relay header: {other:?}"),
+                        }
+                    });
+                }
+                e = conn.closed() => bail!("disconnected from the connection server: {e}"),
+            }
+        }
     }
 
     pub fn stop(&self) {
         self.kick();
+        if let Some(task) = self.rendezvous.lock().take() {
+            task.abort();
+        }
+        if let Some((_, ep)) = self.tunnel.lock().take() {
+            ep.close(0u32.into(), b"host stopped");
+        }
+        *self.internet.lock() = InternetStatus { state: "off".into(), ..Default::default() };
         if let Some(ep) = self.endpoint.lock().take() {
             ep.close(0u32.into(), b"host stopped");
         }

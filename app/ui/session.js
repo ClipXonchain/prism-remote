@@ -333,7 +333,7 @@ async function start() {
   }
   settings = { ...info.settings };
   $("#peerName").textContent = info.peer_name;
-  $("#peerSub").textContent = `${osLabel(info.peer_os)} · ${info.address}`;
+  $("#peerSub").innerHTML = `${esc(osLabel(info.peer_os))} · ${esc(info.address)}<span class="route ${info.route === "relay" ? "relay" : ""}" title="${info.route === "relay" ? "Through the connection server (still end-to-end encrypted)" : "Peer-to-peer"}">${info.route === "relay" ? "Relay" : "Direct"}</span>`;
   $("#peerAvatar").textContent = (info.peer_name || "?").split(/[\s\-_]+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
   $("#ovTitle").textContent = `Connecting to ${info.peer_name}`;
   renderControls();

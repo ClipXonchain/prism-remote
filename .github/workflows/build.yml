@@ -73,3 +73,45 @@ jobs:
             ${{ matrix.bundle_dir }}/msi/*.msi
             ${{ matrix.bundle_dir }}/nsis/*.exe
             ${{ matrix.bundle_dir }}/dmg/*.dmg
+
+  # The connection server (rendezvous + relay) for connecting by ID over the internet.
+  server:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            name: linux-x64
+            exe: prism-server
+          - os: ubuntu-24.04-arm
+            name: linux-arm64
+            exe: prism-server
+          - os: windows-latest
+            name: windows-x64
+            exe: prism-server.exe
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: server
+      - name: Build
+        run: cargo build --release -p prism-server
+      - name: Package
+        shell: bash
+        run: |
+          mkdir dist
+          cp target/release/${{ matrix.exe }} dist/
+          cp deploy/prism-server.service deploy/Dockerfile README.md LICENSE dist/
+          cd dist
+          if [ "${{ runner.os }}" = "Windows" ]; then 7z a ../prism-server-${{ matrix.name }}.zip . ; else tar czf ../prism-server-${{ matrix.name }}.tar.gz . ; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prism-server-${{ matrix.name }}
+          path: prism-server-${{ matrix.name }}.*
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: prism-server-${{ matrix.name }}.*

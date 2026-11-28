@@ -9,6 +9,7 @@ pub mod config;
 pub mod discovery;
 pub mod host;
 pub mod security;
+pub mod tunnel;
 pub mod viewer;
 mod wire;
 pub mod wol;

@@ -31,4 +31,5 @@ crossbeam-channel.workspace = true
 mac_address = "1"
 
 [dev-dependencies]
+prism-server = { path = "../prism-server" }
 tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }

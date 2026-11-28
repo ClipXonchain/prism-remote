@@ -45,6 +45,8 @@ pub struct SessionInfo {
     pub displays: Vec<DisplayInfo>,
     pub settings: StreamSettings,
     pub address: String,
+    /// "direct" (LAN or hole-punched) or "relay" (through the connection server).
+    pub route: String,
 }
 
 /// Messages from the session window.
@@ -81,6 +83,36 @@ impl std::fmt::Display for Unreachable {
     }
 }
 impl std::error::Error for Unreachable {}
+
+/// Things a session must keep alive until it ends.
+enum Keep {
+    Endpoint(quinn::Endpoint),
+    Conn(quinn::Connection),
+}
+
+/// Resolves a connection-server address ("host", "host:port" or "ip").
+pub async fn resolve_server(server: &str) -> Result<SocketAddr> {
+    let server = server.trim();
+    let with_port = if server.parse::<SocketAddr>().is_ok() || server.rsplit_once(':').is_some_and(|(_, p)| p.parse::<u16>().is_ok()) {
+        server.to_string()
+    } else {
+        format!("{server}:{}", prism_proto::rdv::DEFAULT_PORT)
+    };
+    let found = tokio::net::lookup_host(with_port.as_str())
+        .await
+        .with_context(|| format!("Couldn't find the connection server “{server}”"))?
+        .find(|a| a.is_ipv4());
+    found.ok_or_else(|| anyhow!("The connection server “{server}” has no IPv4 address"))
+}
+
+/// This machine's LAN IPv4 address (the one used for outbound traffic). A UDP
+/// "connect" sends nothing; it only asks the OS which interface it would use.
+pub fn local_ipv4() -> Option<std::net::IpAddr> {
+    let sock = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+    sock.connect("192.0.2.1:9").ok()?;
+    let ip = sock.local_addr().ok()?.ip();
+    (!ip.is_loopback() && !ip.is_unspecified()).then_some(ip)
+}
 
 /// How long to keep retrying after sending a wake-up packet.
 const WAKE_WINDOW: Duration = Duration::from_secs(45);
@@ -191,12 +223,27 @@ impl Viewers {
     /// its MAC address, wakes it with Wake-on-LAN and keeps retrying.
     /// On success a loopback WebSocket is ready at `SessionInfo::ws_url`.
     pub async fn connect(self: &Arc<Self>, target: &str, password: &str, settings: StreamSettings) -> Result<SessionInfo> {
-        let first = self.connect_once(target, password, settings, Duration::from_secs(6)).await;
-        let err = match first {
+        let server = self.store.settings().relay_server.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+        let lan_timeout = if server.is_some() { Duration::from_secs(3) } else { Duration::from_secs(6) };
+        let force_relay = std::env::var_os("PRISM_FORCE_RELAY").is_some() && server.is_some();
+        let first = if force_relay {
+            Err(anyhow::Error::new(Unreachable("skipping the local network (PRISM_FORCE_RELAY)".into())))
+        } else {
+            self.connect_once(target, password, settings, lan_timeout).await
+        };
+        let mut err = match first {
             Ok(info) => return Ok(info),
             Err(e) if e.downcast_ref::<Unreachable>().is_some() => e,
             Err(e) => return Err(e),
         };
+        // Not on this network: try the connection server (internet) for IDs.
+        if let (Target::Id(id), Some(server)) = (parse_target(target), server.as_deref()) {
+            match self.connect_via_server(&id, server, target, password, settings).await {
+                Ok(info) => return Ok(info),
+                Err(e) if e.downcast_ref::<Unreachable>().is_some() => err = e,
+                Err(e) => return Err(e),
+            }
+        }
         let Some((mac, ip)) = self.wake_info(target) else { return Err(err) };
         tracing::info!("{target} unreachable; sending Wake-on-LAN to {mac}");
         let _ = self.events.send(CoreEvent::Waking { target: target.to_string() });
@@ -222,7 +269,7 @@ impl Viewers {
         ))
     }
 
-    async fn connect_once(self: &Arc<Self>, target: &str, password: &str, mut settings: StreamSettings, timeout: Duration) -> Result<SessionInfo> {
+    async fn connect_once(self: &Arc<Self>, target: &str, password: &str, settings: StreamSettings, timeout: Duration) -> Result<SessionInfo> {
         let addrs = self.resolve(target).await?;
         let mut endpoint = quinn::Endpoint::client(SocketAddr::from(([0, 0, 0, 0], 0)))?;
         endpoint.set_default_client_config(client_config()?);
@@ -246,6 +293,89 @@ impl Viewers {
         }
         let conn = conn.ok_or(last_err)?;
         let address = conn.remote_address().to_string();
+        self.establish(conn, vec![Keep::Endpoint(endpoint)], target, password, settings, "direct", address).await
+    }
+
+    /// Reaches a device by ID through the connection server: tries a direct
+    /// (hole-punched) path first, then falls back to the encrypted relay.
+    async fn connect_via_server(self: &Arc<Self>, id: &str, server: &str, target: &str, password: &str, settings: StreamSettings) -> Result<SessionInfo> {
+        use prism_proto::rdv::{ClientMsg as RdvClient, ServerMsg as RdvServer, VERSION};
+        let unreachable = |m: String| anyhow::Error::new(Unreachable(m));
+        let server_addr = resolve_server(server).await.map_err(|e| unreachable(format!("{e:#}")))?;
+        let mut endpoint = quinn::Endpoint::client(SocketAddr::from(([0, 0, 0, 0], 0)))?;
+        endpoint.set_default_client_config(client_config()?);
+        let rdv = match tokio::time::timeout(Duration::from_secs(8), endpoint.connect_with(crate::security::rdv_client_config(None)?, server_addr, "prism-server")?).await {
+            Ok(Ok(c)) => c,
+            Ok(Err(e)) => return Err(unreachable(format!("Couldn't reach the connection server {server}: {e}"))),
+            Err(_) => return Err(unreachable(format!("The connection server {server} didn't answer. Check the address in Settings › Connections."))),
+        };
+        let (mut send, mut recv) = rdv.open_bi().await?;
+        write_msg(&mut send, &RdvClient::Lookup { version: VERSION, id: id.to_string() }).await?;
+        let (session, host_public, host_lan, viewer_public) = match read_msg::<RdvServer>(&mut recv).await? {
+            RdvServer::Peer { session, host_public, host_lan, viewer_public } => (session, host_public, host_lan, viewer_public),
+            RdvServer::NotFound { reason } | RdvServer::Rejected { reason } => return Err(unreachable(reason)),
+            other => bail!("unexpected reply from the connection server: {other:?}"),
+        };
+        tracing::info!("{id}: host at {host_public}, we are {viewer_public}; trying direct");
+
+        // 1) Direct. Same public IP means same network: try the LAN address first.
+        let mut candidates: Vec<SocketAddr> = Vec::new();
+        if host_public.ip() == viewer_public.ip() {
+            candidates.extend(host_lan.iter().copied());
+        }
+        candidates.push(host_public);
+        // PRISM_FORCE_RELAY=1 skips the direct attempt (diagnostics and tests).
+        if std::env::var_os("PRISM_FORCE_RELAY").is_some() {
+            candidates.clear();
+        }
+        let mut attempts = tokio::task::JoinSet::new();
+        for addr in candidates.into_iter().filter(|a| a.is_ipv4()) {
+            let connecting = endpoint.connect(addr, "prism.local")?;
+            attempts.spawn(async move { tokio::time::timeout(Duration::from_secs(4), connecting).await });
+        }
+        let mut direct = None;
+        while let Some(r) = attempts.join_next().await {
+            if let Ok(Ok(Ok(conn))) = r {
+                direct = Some(conn);
+                break;
+            }
+        }
+        attempts.abort_all();
+        if let Some(conn) = direct {
+            rdv.close(0u32.into(), b"direct");
+            let address = conn.remote_address().to_string();
+            return self.establish(conn, vec![Keep::Endpoint(endpoint)], target, password, settings, "direct", address).await;
+        }
+
+        // 2) Relay through the server, inside a tunnel (still end-to-end encrypted).
+        tracing::info!("{id}: no direct path; using the relay");
+        let (mut rsend, rrecv) = rdv.open_bi().await?;
+        write_msg(&mut rsend, &RdvClient::RelayOpen { session }).await?;
+        let tunnel = crate::tunnel::TunnelSocket::new(SocketAddr::from(([10, 77, 0, 2], 1)));
+        let fake_host = SocketAddr::from(([10, 77, 0, 1], 47_800));
+        tunnel.add_route(fake_host, rsend, rrecv);
+        let mut tendpoint = crate::tunnel::endpoint(tunnel, None)?;
+        tendpoint.set_default_client_config(client_config()?);
+        let conn = match tokio::time::timeout(Duration::from_secs(12), tendpoint.connect(fake_host, "prism.local")?).await {
+            Ok(Ok(c)) => c,
+            Ok(Err(e)) => return Err(unreachable(format!("Relay connection failed: {e}"))),
+            Err(_) => return Err(unreachable("The device didn't answer through the relay.".into())),
+        };
+        let address = format!("{host_public} via relay");
+        self.establish(conn, vec![Keep::Endpoint(tendpoint), Keep::Conn(rdv), Keep::Endpoint(endpoint)], target, password, settings, "relay", address).await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn establish(
+        self: &Arc<Self>,
+        conn: quinn::Connection,
+        keep: Vec<Keep>,
+        target: &str,
+        password: &str,
+        mut settings: StreamSettings,
+        route: &str,
+        address: String,
+    ) -> Result<SessionInfo> {
         let host_fp = peer_fingerprint(&conn)?;
 
         let (mut send, mut recv) = conn.open_bi().await?;
@@ -323,13 +453,15 @@ impl Viewers {
             host_fingerprint: hex::encode(host_fp),
             displays: displays.clone(),
             settings,
-            address,
+            address: address.clone(),
+            route: route.to_string(),
         };
         self.sessions.lock().insert(session_id, Live { conn: conn.clone() });
         let _ = self.events.send(CoreEvent::OutgoingStarted { session_id, peer_name: peer_name.clone() });
 
         let me = self.clone();
         let target = target.to_string();
+        let route_owned = route.to_string();
         tokio::spawn(async move {
             let started_at = now_secs();
             let started = Instant::now();
@@ -339,9 +471,15 @@ impl Viewers {
                 Err(e) => format!("{e:#}"),
             };
             conn.close(0u32.into(), b"bye");
-            endpoint.wait_idle().await;
+            for k in &keep {
+                match k {
+                    Keep::Endpoint(e) => e.wait_idle().await,
+                    Keep::Conn(c) => c.close(0u32.into(), b"done"),
+                }
+            }
             me.sessions.lock().remove(&session_id);
-            let remote = Some(conn.remote_address().to_string());
+            // A relayed address is the server's, not the device's: don't remember it.
+            let remote = (route_owned != "relay").then(|| conn.remote_address().to_string());
             me.history(Direction::Outgoing, &peer_name, peer_os, &target, Some(peer_id), started_at, started.elapsed().as_secs(), true, None, (peer_mac, remote));
             let _ = me.events.send(CoreEvent::OutgoingEnded { session_id, reason });
         });

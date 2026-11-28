@@ -216,6 +216,53 @@ impl VideoHeader {
     }
 }
 
+/// Messages for the connection server (rendezvous + relay), which lets a
+/// viewer reach a host by ID across the internet.
+///
+/// * Hosts keep one QUIC connection to the server from the **same UDP socket**
+///   they accept viewers on, so the server learns the host's public address
+///   and keeps its NAT mapping open. Hosts present their device certificate:
+///   the server binds each ID to the first certificate that registered it.
+/// * A viewer looks an ID up; the server tells both sides each other's public
+///   address so they can open a direct path (UDP hole punching).
+/// * If no direct path works, the viewer opens a relay stream; the server
+///   splices it to a stream on the host's connection. The Prism session runs
+///   *inside* that tunnel with its own TLS, so the server only ever forwards
+///   ciphertext and never sees passwords, video or input.
+pub mod rdv {
+    use std::net::SocketAddr;
+
+    use serde::{Deserialize, Serialize};
+
+    pub const ALPN: &[u8] = b"prism-rdv/1";
+    pub const DEFAULT_PORT: u16 = 47_801;
+    pub const VERSION: u16 = 1;
+
+    #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+    pub enum ClientMsg {
+        /// From a host: announce this device ID (authenticated by the TLS client certificate).
+        Register { version: u16, id: String, lan: Vec<SocketAddr> },
+        /// From a viewer: find a host by ID.
+        Lookup { version: u16, id: String },
+        /// First message on a viewer's relay stream.
+        RelayOpen { session: u64 },
+    }
+
+    #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+    pub enum ServerMsg {
+        Registered { public: SocketAddr },
+        Rejected { reason: String },
+        /// Answer to `Lookup`.
+        Peer { session: u64, host_public: SocketAddr, host_lan: Vec<SocketAddr>, viewer_public: SocketAddr },
+        NotFound { reason: String },
+        /// To a host: a viewer is about to connect from this address; send
+        /// packets toward it so the host's NAT lets the viewer in.
+        Punch { session: u64, viewer_public: SocketAddr },
+        /// First message on a relay stream the server opens to a host.
+        RelayIncoming { session: u64, viewer_public: SocketAddr },
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

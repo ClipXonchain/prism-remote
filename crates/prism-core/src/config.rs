@@ -41,6 +41,8 @@ pub struct Settings {
     pub keep_in_tray: bool,
     /// Stop the computer from going to sleep while it accepts connections.
     pub keep_awake: bool,
+    /// Connection server (`host` or `host:port`) for connecting by ID over the internet.
+    pub relay_server: Option<String>,
 }
 
 impl Default for Settings {
@@ -59,6 +61,7 @@ impl Default for Settings {
             ask_before_accept: true,
             keep_in_tray: true,
             keep_awake: true,
+            relay_server: None,
         }
     }
 }

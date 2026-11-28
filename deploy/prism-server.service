@@ -1,0 +1,20 @@
+# systemd unit for the Prism connection server.
+#   sudo cp prism-server /usr/local/bin/ && sudo cp prism-server.service /etc/systemd/system/
+#   sudo systemctl enable --now prism-server
+[Unit]
+Description=Prism connection server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/prism-server --listen 0.0.0.0:47801 --data /var/lib/prism-server
+StateDirectory=prism-server
+DynamicUser=yes
+Restart=always
+RestartSec=3
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target
