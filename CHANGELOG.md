@@ -2,6 +2,16 @@
 
 All notable changes to Prism are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## 0.4.0
+
+### Added
+- **File transfer, both ways:** drop files on the session window, or use the upload button, to send them to the other computer. The host can send files back with **Send files** in the session banner, or by dropping them on the Prism window. Files arrive in **Downloads › Prism**, with live progress and a **Show** button. They are encrypted end to end like the rest of the session and never slow the picture down.
+- A file with the same name as one already received is saved as "name (1)" instead of replacing it. Interrupted transfers leave no partial files behind.
+- While control is blocked, the host refuses incoming files.
+
+### Changed
+- **New look:** the grid background and rainbow edges are gone. Dark mode moves to a neutral graphite palette with solid panels and calmer device cards.
+
 ## 0.3.0
 
 ### Added

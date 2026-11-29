@@ -272,6 +272,29 @@ $("#shotBtn").onclick = async () => {
   canvas.focus();
 };
 
+// Files: the button opens a picker; files dropped on the window are sent too.
+async function sendFiles(paths) {
+  if (!TAURI || ended) return;
+  try {
+    await TAURI.core.invoke("send_files", { id: sessionId, paths });
+  } catch (e) {
+    toast(String(e), "bad");
+  }
+  canvas.focus();
+}
+$("#fileBtn").onclick = () => sendFiles(null);
+if (TAURI) {
+  const showXfer = transferList($("#xfers"), (t) => t.viewer && t.session_id === sessionId, (path) =>
+    TAURI.core.invoke("reveal_file", { path }).catch((e) => toast(String(e), "bad")),
+  );
+  TAURI.event.listen("core", (e) => { if (e.payload.type === "transfer") showXfer(e.payload.data); });
+  TAURI.webview.getCurrentWebview().onDragDropEvent((e) => {
+    const p = e.payload;
+    $("#dropHint").hidden = ended || !(p.type === "enter" || p.type === "over");
+    if (p.type === "drop" && p.paths?.length) sendFiles(p.paths);
+  });
+}
+
 async function toggleFullscreen() {
   if (!TAURI) return;
   const win = TAURI.window.getCurrentWindow();
@@ -337,6 +360,7 @@ async function start() {
   $("#peerSub").innerHTML = `${esc(osLabel(info.peer_os))} · ${esc(info.address)}<span class="route ${info.route === "relay" ? "relay" : ""}" title="${info.route === "relay" ? "Through the connection server (still end-to-end encrypted)" : "Peer-to-peer"}">${info.route === "relay" ? "Relay" : "Direct"}</span>`;
   $("#peerAvatar").textContent = (info.peer_name || "?").split(/[\s\-_]+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
   $("#ovTitle").textContent = `Connecting to ${info.peer_name}`;
+  $("#dropText").textContent = `Drop to send to ${info.peer_name}`;
   renderControls();
 
   ws = new WebSocket(info.ws_url);

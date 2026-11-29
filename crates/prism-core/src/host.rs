@@ -351,6 +351,18 @@ impl Host {
     }
 
     /// Ends the current incoming session, if any.
+    /// Sends files to the connected viewer, one after another; progress arrives as events.
+    pub fn send_files(&self, paths: Vec<std::path::PathBuf>) -> Result<()> {
+        let (conn, session_id) = self.active.lock().as_ref().map(|a| (a.conn.clone(), a.info.session_id)).context("No one is connected.")?;
+        let events = self.events.clone();
+        tokio::spawn(async move {
+            for path in paths {
+                crate::transfer::send_file(&conn, &path, session_id, false, &events).await;
+            }
+        });
+        Ok(())
+    }
+
     pub fn kick(&self) {
         if let Some(a) = self.active.lock().as_ref() {
             a.conn.close(1u32.into(), b"disconnected by host");
@@ -576,7 +588,7 @@ impl Host {
         Ok(())
     }
 
-    async fn run_session(&self, conn: quinn::Connection, mut send: quinn::SendStream, mut recv: quinn::RecvStream) -> Result<String> {
+    async fn run_session(self: &Arc<Self>, conn: quinn::Connection, mut send: quinn::SendStream, mut recv: quinn::RecvStream) -> Result<String> {
         let displays = tokio::task::spawn_blocking(prism_platform::displays).await??;
         if displays.is_empty() {
             write_msg(&mut send, &HostMsg::Bye { reason: "No display available to share.".into() }).await?;
@@ -657,6 +669,15 @@ impl Host {
             anyhow::Ok(())
         });
 
+        // Files from the viewer, each on its own stream.
+        let files = {
+            let me = self.clone();
+            let session_id = self.active.lock().as_ref().map_or(0, |a| a.info.session_id);
+            tokio::spawn(crate::transfer::accept_files(conn.clone(), session_id, false, self.events.clone(), move || {
+                me.input_blocked.load(Ordering::Relaxed).then(|| "Control is blocked on the other device, so it isn't accepting files.".to_string())
+            }))
+        };
+
         // Control loop: runs until the viewer leaves or the connection drops.
         let reason = loop {
             let msg = tokio::select! {
@@ -704,6 +725,7 @@ impl Host {
         drop(out_tx);
         video_writer.abort();
         writer.abort();
+        files.abort();
         // Join off the async runtime: these threads may sit in blocking calls briefly.
         tokio::task::spawn_blocking(move || {
             let _ = pipeline.join();

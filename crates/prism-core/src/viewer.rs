@@ -141,6 +141,18 @@ impl Viewers {
         }
     }
 
+    /// Sends files to the host of `session_id`, one after another; progress arrives as events.
+    pub fn send_files(&self, session_id: u64, paths: Vec<std::path::PathBuf>) -> Result<()> {
+        let conn = self.sessions.lock().get(&session_id).map(|s| s.conn.clone()).context("That session has ended.")?;
+        let events = self.events.clone();
+        tokio::spawn(async move {
+            for path in paths {
+                crate::transfer::send_file(&conn, &path, session_id, true, &events).await;
+            }
+        });
+        Ok(())
+    }
+
     pub fn disconnect_all(&self) {
         for s in self.sessions.lock().values() {
             s.conn.close(0u32.into(), b"viewer closed");
@@ -485,7 +497,9 @@ impl Viewers {
         tokio::spawn(async move {
             let started_at = now_secs();
             let started = Instant::now();
+            let files = tokio::spawn(crate::transfer::accept_files(conn.clone(), session_id, true, me.events.clone(), || None));
             let result = bridge(&me.store, conn.clone(), send, recv, listener, token, settings, displays).await;
+            files.abort();
             let reason = match result {
                 Ok(r) => r,
                 Err(e) => format!("{e:#}"),

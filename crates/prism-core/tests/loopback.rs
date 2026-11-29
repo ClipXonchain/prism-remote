@@ -5,7 +5,8 @@
 use std::time::{Duration, Instant};
 
 use futures_util::StreamExt;
-use prism_core::{Host, Store, Viewers};
+use prism_core::transfer::Transfer;
+use prism_core::{CoreEvent, Host, Store, Viewers};
 use prism_proto::StreamSettings;
 use tokio::sync::broadcast;
 use tokio_tungstenite::tungstenite::Message;
@@ -98,6 +99,41 @@ async fn stream_reaches_viewer() {
     assert!(got_key, "no keyframe received");
     println!("received {frames} frame(s)");
 
+    // Files both ways, and refused while the host has blocked control.
+    let downloads = std::env::temp_dir().join(format!("prism-test-downloads-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&downloads);
+    std::env::set_var("PRISM_DOWNLOAD_DIR", &downloads);
+    let src = std::env::temp_dir().join(format!("prism-test-src-{}", std::process::id()));
+    std::fs::create_dir_all(&src).unwrap();
+    let big: Vec<u8> = (0..3_000_000u32).map(|i| (i * 7 % 251) as u8).collect();
+    std::fs::write(src.join("to-host.bin"), &big).unwrap();
+    std::fs::write(src.join("to-viewer.txt"), b"hello viewer").unwrap();
+    let mut rx = events.subscribe();
+    let t1 = Instant::now();
+    viewers.send_files(info.session_id, vec![src.join("to-host.bin")]).unwrap();
+    let sent = wait_transfer(&mut rx, "to-host.bin", false).await;
+    assert!(sent.error.is_none(), "{:?}", sent.error);
+    println!("sent 3 MB to host in {:?}", t1.elapsed());
+    host.send_files(vec![src.join("to-viewer.txt")]).unwrap();
+    assert!(wait_transfer(&mut rx, "to-viewer.txt", false).await.error.is_none());
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(std::fs::read(downloads.join("to-host.bin")).unwrap(), big);
+    assert_eq!(std::fs::read(downloads.join("to-viewer.txt")).unwrap(), b"hello viewer");
+    // Same name again gets a new name instead of overwriting.
+    viewers.send_files(info.session_id, vec![src.join("to-viewer.txt")]).unwrap();
+    assert!(wait_transfer(&mut rx, "to-viewer.txt", false).await.error.is_none());
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(downloads.join("to-viewer (1).txt").exists());
+    host.set_input_blocked(true);
+    viewers.send_files(info.session_id, vec![src.join("to-host.bin")]).unwrap();
+    let refused = wait_transfer(&mut rx, "to-host.bin", false).await;
+    assert!(refused.error.as_deref().unwrap_or("").contains("blocked"), "{:?}", refused.error);
+    host.set_input_blocked(false);
+    assert!(!std::fs::read_dir(&downloads).unwrap().any(|e| e.unwrap().file_name().to_string_lossy().ends_with(".part")));
+    println!("file transfer: both ways, no overwrite, refused while blocked");
+    let _ = std::fs::remove_dir_all(&downloads);
+    let _ = std::fs::remove_dir_all(&src);
+
     // Wrong-password attempts above must not have locked us out, and the
     // session slot is exclusive while this one runs.
     let busy = viewers.connect(&format!("127.0.0.1:{port}"), &host.otp(), StreamSettings::default()).await;
@@ -106,6 +142,18 @@ async fn stream_reaches_viewer() {
     drop(ws);
     tokio::time::sleep(Duration::from_millis(500)).await;
     host.stop();
+}
+
+/// Waits for the finished transfer of `name` in the given direction.
+async fn wait_transfer(rx: &mut broadcast::Receiver<CoreEvent>, name: &str, incoming: bool) -> Transfer {
+    loop {
+        let ev = tokio::time::timeout(Duration::from_secs(20), rx.recv()).await.expect("transfer timed out").unwrap();
+        if let CoreEvent::Transfer(t) = ev {
+            if t.done && t.incoming == incoming && t.name == name {
+                return t;
+            }
+        }
+    }
 }
 
 fn tracing_subscriber_init() -> Option<()> {

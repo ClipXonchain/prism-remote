@@ -9,6 +9,7 @@ pub mod config;
 pub mod discovery;
 pub mod host;
 pub mod security;
+pub mod transfer;
 pub mod tunnel;
 pub mod viewer;
 mod wire;
@@ -62,6 +63,8 @@ pub enum CoreEvent {
         session_id: u64,
         reason: String,
     },
+    /// Progress of a file being sent or received (both directions, any session).
+    Transfer(transfer::Transfer),
     Peers {
         peers: Vec<Peer>,
     },

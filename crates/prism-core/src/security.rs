@@ -53,7 +53,7 @@ pub fn transport() -> Arc<quinn::TransportConfig> {
     t.receive_window((32u32 * 1024 * 1024).into());
     t.send_window(32 * 1024 * 1024);
     t.max_concurrent_uni_streams(8u32.into());
-    t.max_concurrent_bidi_streams(4u32.into());
+    t.max_concurrent_bidi_streams(16u32.into()); // control + files in flight
     Arc::new(t)
 }
 

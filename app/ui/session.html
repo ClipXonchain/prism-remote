@@ -38,6 +38,7 @@
     <button class="icon-btn" id="inputBtn" title="Allow control" data-icon="pointer"></button>
     <button class="icon-btn" id="taskBtn" title="Task Manager / Force Quit" data-icon="keyboard"></button>
     <button class="icon-btn" id="fitBtn" title="Actual size" data-icon="fit"></button>
+    <button class="icon-btn" id="fileBtn" title="Send files (or drop them on the window)" data-icon="upload"></button>
     <button class="icon-btn" id="shotBtn" title="Copy screenshot" data-icon="camera"></button>
     <button class="icon-btn" id="fsBtn" title="Full screen (F11)" data-icon="maximize"></button>
     <button class="btn danger sm" id="endBtn"><span data-icon="power"></span>End</button>
@@ -54,6 +55,8 @@
     <button class="icon-btn sm" id="noticeClose" title="Dismiss" data-icon="x"></button>
   </div>
 
+  <div class="drop-hint" id="dropHint" hidden><span data-icon="upload"></span><b id="dropText">Drop to send</b></div>
+
   <div class="overlay" id="overlay">
     <div class="ov-card">
       <div class="loader" id="ovLoader"><i></i><i></i><i></i></div>
@@ -63,9 +66,11 @@
     </div>
   </div>
   <div class="toasts" id="toasts"></div>
+  <div class="xfers" id="xfers" aria-live="polite"></div>
 
   <script src="icons.js"></script>
   <script src="chrome.js"></script>
+  <script src="transfers.js"></script>
   <script src="session.js"></script>
 </body>
 </html>

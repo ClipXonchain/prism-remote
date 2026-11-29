@@ -167,7 +167,8 @@ On a Windows 11 PC, streaming a 2560×1440 desktop at 1080p with a release build
 - [x] Open on startup, quietly in the tray
 - [ ] Hardware encoding (Media Foundation, NVENC, Quick Sync, VideoToolbox): lower delay and CPU use
 - [ ] Windows service mode: control the lock screen and UAC prompts, and reach a PC before anyone signs in
-- [ ] File transfer and remote audio
+- [x] File transfer both ways (drag and drop, saved to Downloads › Prism)
+- [ ] Remote audio
 - [ ] Code-signed and notarized installers: needs an Apple Developer account and a Windows signing certificate
 - [ ] Linux host and viewer
 

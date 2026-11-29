@@ -65,6 +65,7 @@ Good to know:
 | Pointer | Switch between control and view-only |
 | Keyboard | Open Task Manager (Windows) or Force Quit (macOS) on the host |
 | Actual size | Show the host's pixels 1:1 instead of fitting the window |
+| Upload | Send files to the host. You can also drop files on the window. |
 | Camera | Copy a screenshot of the host's screen |
 | Full screen (F11) | Full screen with keyboard capture, so shortcuts go to the host |
 | **End** | Disconnect |
@@ -72,7 +73,10 @@ Good to know:
 **On the host:** a banner shows who's connected and for how long.
 
 - **Block control** keeps them watching but ignores their mouse and keyboard.
+- **Send files** sends files to the viewer. You can also drop files on the Prism window.
 - **End session** disconnects them immediately.
+
+**Files** arrive in **Downloads › Prism** on the receiving computer, with **Show** to open the folder. A file with the same name as one already there is saved as "name (1)" instead of replacing it. While control is blocked, the host refuses incoming files.
 
 ## 5. Unattended access
 

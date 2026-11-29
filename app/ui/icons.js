@@ -2,6 +2,8 @@
 const ICONS = {
   prism: '<svg viewBox="0 0 24 24" fill="none"><path d="M12 3 21.5 19.5h-19z" fill="#fff"/><path d="M12 8.6 17.2 17.4H6.8z" fill="#6d5dff"/><path d="M12 8.6 17.2 17.4H12z" fill="#49b6ff"/></svg>',
   prismWhite: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"><path d="M12 3 21.5 19.5h-19z"/><path d="M12 9v10.5"/></svg>',
+  upload: '<path d="M12 15V4m0 0L8 8m4-4 4 4"/><path d="M5 14v3.5A2.5 2.5 0 0 0 7.5 20h9a2.5 2.5 0 0 0 2.5-2.5V14"/>',
+  download: '<path d="M12 4v11m0 0-4-4m4 4 4-4"/><path d="M5 14v3.5A2.5 2.5 0 0 0 7.5 20h9a2.5 2.5 0 0 0 2.5-2.5V14"/>',
   arrowRight: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   copy: '<rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15V6.5A2.5 2.5 0 0 1 7.5 4H15"/>',
   refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>',

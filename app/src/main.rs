@@ -326,6 +326,47 @@ fn set_input_blocked(state: State<'_, AppState>, blocked: bool) {
     state.core.host.set_input_blocked(blocked);
 }
 
+/// Sends files to the other side: the host of an outgoing session (`id`), or the
+/// viewer connected to this device. Without `paths` it asks with a file picker.
+/// Async so it runs on the Tokio runtime the transfers are spawned on.
+#[tauri::command]
+async fn send_files(app: AppHandle, state: State<'_, AppState>, id: Option<u64>, paths: Option<Vec<String>>) -> Res<usize> {
+    use tauri_plugin_dialog::DialogExt;
+    let paths: Vec<std::path::PathBuf> = match paths {
+        Some(p) => p.into_iter().map(Into::into).collect(),
+        None => {
+            let picked = tauri::async_runtime::spawn_blocking(move || app.dialog().file().set_title("Send files").blocking_pick_files()).await.map_err(err)?;
+            picked.unwrap_or_default().into_iter().filter_map(|f| f.into_path().ok()).collect()
+        }
+    };
+    if paths.is_empty() {
+        return Ok(0);
+    }
+    let n = paths.len();
+    match id {
+        Some(id) => state.core.viewers.send_files(id, paths),
+        None => state.core.host.send_files(paths),
+    }
+    .map_err(|e| format!("{e:#}"))?;
+    Ok(n)
+}
+
+/// Shows a received file in Explorer / Finder. Only files Prism saved.
+#[tauri::command]
+fn reveal_file(path: String) -> Res<()> {
+    let path = std::path::PathBuf::from(path);
+    if !path.starts_with(prism_core::transfer::download_dir()) {
+        return Err("Not a received file".into());
+    }
+    #[cfg(target_os = "windows")]
+    let r = std::process::Command::new("explorer").arg(format!("/select,{}", path.display())).spawn();
+    #[cfg(target_os = "macos")]
+    let r = std::process::Command::new("open").arg("-R").arg(&path).spawn();
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    let r = std::process::Command::new("xdg-open").arg(path.parent().unwrap_or(&path)).spawn();
+    r.map(|_| ()).map_err(err)
+}
+
 #[tauri::command]
 fn show_main(app: AppHandle) {
     show_main_window(&app);
@@ -407,6 +448,7 @@ fn main() {
         }))
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec![LOGIN_ARG])))
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_dialog::init())
         .manage(AppState { core: core.clone(), sessions: Mutex::new(HashMap::new()) })
         .setup(move |app| {
             // On macOS, ask for Accessibility up front (shows the system
@@ -484,6 +526,8 @@ fn main() {
             check_update,
             install_update,
             trust_device,
+            send_files,
+            reveal_file,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Prism");

@@ -22,6 +22,7 @@ This page explains how a Prism connection is protected, what risks remain, and t
 - **Your connection server sees metadata,** such as which IDs are online, public IP addresses and when connections happen, but never session content or passwords. Run your own. See [Connect from anywhere](connection-server.md).
 - **Opening the Prism port on your router** exposes it to the whole internet. Password checks and rate limits still apply, but a connection server or a VPN (Tailscale, WireGuard) is safer.
 - **Trust on first use.** Prism remembers each device's identity the first time you connect and refuses to continue if it ever changes, asking you first. The very first connection can't be checked this way, so for sensitive machines compare fingerprints by hand once.
+- **Received files are saved without asking.** Anyone in a session with you can drop files into **Downloads › Prism**. Prism never opens them, but treat them like any download. Files are encrypted in transit like the rest of the session.
 - **Clipboard sync sends text both ways,** including any password you copy during a session. Turn it off in **Settings → Sessions** if that matters.
 - **The installers aren't code-signed or notarized yet.** Download them only from this repository's [Releases](https://github.com/ClipXonchain/prism-remote/releases).
 - **Keep-awake uses more power.** On battery, a laptop won't idle-sleep while Prism accepts connections.
@@ -32,7 +33,7 @@ This page explains how a Prism connection is protected, what risks remain, and t
 - **The Windows lock screen and UAC prompts can't be controlled.** Windows only allows that from a system service, which is planned. Windows running as administrator also ignore remote input, unless Prism itself runs as administrator.
 - **Games with kernel anti-cheat** (for example Riot Vanguard) block remote input while they run.
 - **macOS needs Screen Recording and Accessibility permission,** granted once by someone at the Mac, and again after each update while builds are unsigned.
-- **No audio, file transfer or multi-viewer sessions yet.** One viewer at a time.
+- **No audio or multi-viewer sessions yet.** Folders can't be sent as one item yet; send the files inside, or a zip. One viewer at a time.
 - **Software encoding (OpenH264).** That's fine for 1080p60 on modern CPUs, but heavy CPU load lowers the frame rate. Hardware encoding is planned.
 - **Both devices must run the same protocol version.**
 

@@ -174,16 +174,33 @@ function renderLive() {
       <small>${esc(osLabel(a.peer_os))} · ${esc(a.addr)} · ${a.unattended ? "Permanent password · " : ""}<span class="tabular" id="liveClock">0:00</span></small>
     </div>
     <div class="spacer"></div>
+    <button class="btn secondary sm" id="liveFiles" title="Or drop files on this window">${icon("upload")}Send files</button>
     <button class="btn secondary sm" id="liveBlock">${icon(blocked ? "pointer" : "hand")}${blocked ? "Allow control" : "Block control"}</button>
     <button class="btn danger sm" id="liveEnd">${icon("power")}End session</button>`;
   const tick = () => { const c = $("#liveClock"); if (c) c.textContent = clock(Date.now() / 1000 - a.started_at); };
   tick();
   liveTimer = setInterval(tick, 1000);
   $("#liveEnd").onclick = () => api("end_incoming");
+  $("#liveFiles").onclick = () => hostSendFiles(null);
   $("#liveBlock").onclick = async () => {
     await api("set_input_blocked", { blocked: !blocked });
     toast(blocked ? "They can use your mouse and keyboard again" : "Their mouse and keyboard are blocked", "info");
   };
+}
+
+// Files to the person connected to this device (button or drop on the window).
+async function hostSendFiles(paths) {
+  try {
+    await api("send_files", { paths });
+  } catch (e) {
+    toast(String(e), "bad");
+  }
+}
+const showXfer = transferList($("#xfers"), (t) => !t.viewer, (path) => api("reveal_file", { path }).catch((e) => toast(String(e), "bad")));
+if (TAURI) {
+  TAURI.webview.getCurrentWebview().onDragDropEvent((e) => {
+    if (e.payload.type === "drop" && e.payload.paths?.length && state.overview?.host.active) hostSendFiles(e.payload.paths);
+  });
 }
 
 function deviceCard(p, variant) {
@@ -620,6 +637,7 @@ on("core", (ev) => {
     }
     case "outgoing_ended": if (state.liveSession === ev.data.session_id) state.liveSession = null; renderChart(); refreshHistory(); break;
     case "peers": state.peers = ev.data.peers; renderCards(); break;
+    case "transfer": showXfer(ev.data); break;
     case "waking":
       $$("#iNoteText, #cNoteText").forEach((n) => (n.textContent = "The device seems to be asleep. Sending a wake-up signal and retrying…"));
       break;

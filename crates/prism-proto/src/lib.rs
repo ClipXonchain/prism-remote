@@ -245,6 +245,30 @@ impl VideoHeader {
     }
 }
 
+/// File transfer: each file travels on its own bidirectional stream, opened
+/// by whichever side sends it, after the control stream. Sender writes a
+/// length-prefixed [`file::Header`], then exactly `size` raw bytes; the
+/// receiver answers with a [`file::Done`].
+pub mod file {
+    use serde::{Deserialize, Serialize};
+
+    /// Refuse anything bigger, so a bad header can't promise endless data.
+    pub const MAX_SIZE: u64 = 64 * 1024 * 1024 * 1024;
+
+    #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+    pub struct Header {
+        pub name: String,
+        pub size: u64,
+    }
+
+    #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+    pub struct Done {
+        pub ok: bool,
+        /// Saved file name on success, or the reason it was refused.
+        pub message: String,
+    }
+}
+
 /// Messages for the connection server (rendezvous + relay), which lets a
 /// viewer reach a host by ID across the internet.
 ///
