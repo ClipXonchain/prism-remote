@@ -7,7 +7,8 @@ This guide takes you from download to your first remote session in a couple of m
 - [3. Connect](#3-connect)
 - [4. During a session](#4-during-a-session)
 - [5. Unattended access](#5-unattended-access)
-- [6. Connect from anywhere](#6-connect-from-anywhere)
+- [6. Start automatically and stay up to date](#6-start-automatically-and-stay-up-to-date)
+- [7. Connect from anywhere](#7-connect-from-anywhere)
 
 ## 1. Install Prism on both computers
 
@@ -87,7 +88,14 @@ Also on that computer:
 
 Remove the permanent password when you no longer need unattended access. Anyone who knows it, and can reach the computer, can control it.
 
-## 6. Connect from anywhere
+## 6. Start automatically and stay up to date
+
+- **Settings → Connections → Open Prism when this computer starts:** Prism starts quietly in the tray after you sign in, so the device is reachable without opening it. Together with *Keep this device awake*, a computer you leave on stays reachable.
+- **Updates:** Prism checks for a new version when it starts. When one is ready, click **Update now** on the home screen (or in *Settings → Device & about*). It downloads, verifies the signature, installs and reopens by itself.
+
+> Open on startup runs after you **sign in**. To reach a Windows PC that's sitting at the sign-in screen after a restart, Windows needs a background service, which is on the roadmap. Until then, enable automatic sign-in on that PC, or keep it from restarting.
+
+## 7. Connect from anywhere
 
 Without extra setup, connecting by ID works on the same network. To connect by ID across the internet, run the small [connection server](connection-server.md) and enter its address on both computers under **Settings → Connections → Connection server**.
 

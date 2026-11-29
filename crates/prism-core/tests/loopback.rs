@@ -35,7 +35,7 @@ async fn stream_reaches_viewer() {
     host.start().unwrap();
 
     let viewer_store = temp_store("viewer", 0);
-    let viewers = Viewers::new(viewer_store, None, events.clone());
+    let viewers = Viewers::new(viewer_store.clone(), None, events.clone());
 
     // Wrong password is rejected, with attempts left in the message.
     let err = viewers.connect(&format!("127.0.0.1:{port}"), "wrongpass", StreamSettings::default()).await.unwrap_err();
@@ -53,6 +53,16 @@ async fn stream_reaches_viewer() {
     let wrong_case = viewers.connect(&format!("127.0.0.1:{port}"), "unattended-pass9", StreamSettings::default()).await;
     assert!(wrong_case.is_err(), "permanent password must be case-sensitive");
     println!("permanent password: ok (and case-sensitive)");
+
+    // Trusted devices: the successful login remembered the host's identity;
+    // a different identity under the same ID is refused before any password check.
+    let id = host_store.device_id();
+    let real_fp = viewer_store.known_host(&id).expect("host identity remembered after login");
+    viewer_store.remember_host(&id, &"00".repeat(32));
+    let changed = viewers.connect(&format!("127.0.0.1:{port}"), "Unattended-Pass9", StreamSettings::default()).await.unwrap_err();
+    assert!(format!("{changed:#}").starts_with(&format!("IDENTITY_CHANGED|{id}|{real_fp}|")), "{changed:#}");
+    viewer_store.remember_host(&id, &real_fp);
+    println!("trusted devices: changed identity refused");
 
     // Right password streams video.
     let t0 = Instant::now();

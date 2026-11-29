@@ -45,6 +45,12 @@
           <div class="spacer"></div>
           <button class="btn primary sm" id="permBannerBtn">Open settings</button>
         </div>
+        <div class="banner" id="updateBanner" hidden style="--i:0">
+          <span class="ev out" data-icon="refresh"></span>
+          <div class="who"><b>An update is available</b><small id="updText"></small></div>
+          <div class="spacer"></div>
+          <button class="btn primary sm" id="updNow" data-install>Update now</button>
+        </div>
         <div class="banner" id="liveBanner" hidden style="--i:0"></div>
 
         <div class="grid-hero" style="--i:1">
@@ -167,6 +173,7 @@
               <div class="setting"><div class="txt"><b>Visible on this network</b><small>Nearby Prism devices can find you by ID.</small></div><label class="switch"><input type="checkbox" data-setting="discoverable" /><span></span></label></div>
               <div class="setting"><div class="txt"><b>Keep this device awake</b><small>Stops the computer from sleeping while it accepts connections, and keeps the screen on during a session.</small></div><label class="switch"><input type="checkbox" data-setting="keep_awake" /><span></span></label></div>
               <div class="setting"><div class="txt"><b>Wake from sleep</b><small>If a device you've connected to before is asleep, Prism sends a Wake-on-LAN signal and retries for 45 seconds. Turn it on for the sleeping device. Windows: Device Manager › network adapter › Power Management › "Allow this device to wake the computer". macOS: System Settings › Battery (or Energy) › Options › "Wake for network access". Works on the same network; Ethernet is most reliable.</small></div></div>
+              <div class="setting"><div class="txt"><b>Open Prism when this computer starts</b><small>Starts quietly in the tray after you sign in, so this device is reachable without opening Prism.</small></div><label class="switch"><input type="checkbox" data-setting="open_at_login" /><span></span></label></div>
               <div class="setting"><div class="txt"><b>Keep running in the tray</b><small>Closing the window keeps this device reachable.</small></div><label class="switch"><input type="checkbox" data-setting="keep_in_tray" /><span></span></label></div>
               <div class="setting"><div class="txt"><b>Connection server</b><small>Lets you connect by ID from anywhere, with no port forwarding. Use the same server on both devices. Traffic stays end-to-end encrypted. Run your own with <span class="mono">prism-server</span> (see the README).</small><small id="netState" class="net-state"></small></div><input class="input mono" id="setServer" placeholder="relay.example.com" spellcheck="false" style="width:240px" /></div>
               <div class="setting"><div class="txt"><b>Port</b><small>UDP. Only needs forwarding on your router if you connect by IP address from outside your network.</small></div><input class="input mono" id="setPort" inputmode="numeric" maxlength="5" style="width:110px" /></div>
@@ -182,6 +189,7 @@
               <div class="panel-head"><h3>Device &amp; about</h3></div>
               <div class="setting"><div class="txt"><b>Device name</b><small>Shown to people you connect with.</small></div><input class="input" id="setName" maxlength="48" /></div>
               <div class="setting"><div class="txt"><b>Permissions</b><small id="permState">Checking…</small></div><button class="btn secondary sm" id="permRequest">Review</button></div>
+              <div class="setting"><div class="txt"><b>Updates</b><small id="updState">Prism checks for updates when it starts.</small></div><button class="btn secondary sm" id="updBtn" data-install>Check for updates</button></div>
               <div class="setting"><div class="txt"><b>Prism <span id="version"></span></b><small>Free and open source (MIT). Built in Rust with QUIC, OpenH264 and WebCodecs.</small></div></div>
             </div>
           </div>
@@ -208,6 +216,19 @@
   </div>
 
   <!-- Incoming request -->
+  <!-- Trusted devices: identity changed -->
+  <div class="scrim" id="idScrim">
+    <div class="modal" role="alertdialog" aria-labelledby="idTitle">
+      <h3 id="idTitle">This device's identity changed</h3>
+      <p class="lead"><b id="idName"></b> is presenting a different security key than last time. That's expected if Prism was reinstalled on it. If not, someone may be impersonating it.</p>
+      <div class="field"><label>New fingerprint (compare in Settings → Security on that device)</label><div class="fp selectable" id="idFp"></div></div>
+      <div class="actions">
+        <button class="btn secondary" id="idCancel">Cancel</button>
+        <button class="btn danger" id="idTrust">Trust and connect</button>
+      </div>
+    </div>
+  </div>
+
   <div class="scrim" id="reqScrim">
     <div class="modal request" role="alertdialog" aria-labelledby="reqTitle">
       <div class="ring">

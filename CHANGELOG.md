@@ -2,7 +2,12 @@
 
 All notable changes to Prism are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
-## Unreleased
+## 0.3.0
+
+### Added
+- **One-click updates:** Prism checks for updates at startup; *Update now* downloads the signed update, verifies it, installs it and reopens Prism, with no browser involved.
+- **Open on startup:** *Settings → Connections → Open Prism when this computer starts*. Prism launches hidden in the tray after sign-in, already accepting connections.
+- **Trusted devices:** Prism remembers each device's identity after the first connection and asks before continuing if it changes.
 
 ### Fixed
 - The status dot during a live session was drawn as a large purple blob.

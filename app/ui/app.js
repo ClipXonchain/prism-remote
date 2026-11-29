@@ -408,7 +408,15 @@ async function doConnect({ target, password, quality, button, error, note, noteT
     toast(`Connected to ${info.peer_name}`);
     done?.();
   } catch (err) {
-    error.textContent = String(err);
+    const changed = String(err).match(/^IDENTITY_CHANGED\|([^|]*)\|([^|]*)\|(.*)$/);
+    if (changed && (await confirmIdentity(changed[3], changed[2]))) {
+      await api("trust_device", { id: changed[1], fingerprint: changed[2] });
+      clearTimeout(waitTimer);
+      button.disabled = false;
+      button.innerHTML = label;
+      return doConnect({ target, password, quality, button, error, note, noteText, done });
+    }
+    error.textContent = changed ? "Connection cancelled: the device's identity changed." : String(err);
     error.hidden = false;
   } finally {
     clearTimeout(waitTimer);
@@ -417,6 +425,46 @@ async function doConnect({ target, password, quality, button, error, note, noteT
     button.innerHTML = label;
   }
 }
+
+// Trusted devices: ask before accepting a device whose identity changed.
+function confirmIdentity(name, fp) {
+  $("#idName").textContent = name || "This device";
+  $("#idFp").textContent = fp.slice(0, 32).match(/.{1,4}/g).join(" ");
+  $("#idScrim").classList.add("open");
+  return new Promise((resolve) => {
+    const close = (ok) => { $("#idScrim").classList.remove("open"); resolve(ok); };
+    $("#idCancel").onclick = () => close(false);
+    $("#idTrust").onclick = () => close(true);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Updates: checked at startup; one click downloads, installs and restarts.
+// ---------------------------------------------------------------------------
+async function checkForUpdate(manual) {
+  if (!TAURI) return;
+  if (manual) $("#updState").textContent = "Checking…";
+  try {
+    const u = await api("check_update");
+    $("#updState").textContent = u ? `Version ${u.version} is available.` : `You're on the latest version (v${state.overview?.version}).`;
+    $("#updBtn").textContent = u ? "Update now" : "Check for updates";
+    $("#updBtn").dataset.ready = u ? "1" : "";
+    $("#updateBanner").hidden = !u;
+    if (u) $("#updText").textContent = `Prism ${u.version} is ready to install. It takes a few seconds, then Prism reopens.`;
+  } catch (err) {
+    if (manual) $("#updState").textContent = String(err);
+  }
+}
+async function installUpdate() {
+  for (const b of $$("[data-install]")) { b.disabled = true; b.innerHTML = `<span class="spin"></span>Updating…`; }
+  try { await api("install_update"); } // Prism restarts when this succeeds
+  catch (err) {
+    toast(String(err), "bad");
+    for (const b of $$("[data-install]")) { b.disabled = false; b.textContent = "Update now"; }
+  }
+}
+$("#updBtn").onclick = () => ($("#updBtn").dataset.ready ? installUpdate() : checkForUpdate(true));
+$("#updNow").onclick = installUpdate;
 
 function openConnect(target) {
   const peer = state.peers.find((p) => p.id === String(target).replace(/\D/g, ""));
@@ -592,6 +640,7 @@ hydrateIcons();
 setSeg("#iQuality", inlineQuality);
 renderChart();
 requestAnimationFrame(moveGlider);
+setTimeout(() => checkForUpdate(false), 4000);
 Promise.all([refreshOverview(), refreshHistory(), refreshPeers()])
   .then(() => { inlineQuality = state.overview.settings.default_quality; setSeg("#iQuality", inlineQuality); })
   .catch((e) => toast(String(e), "bad"));

@@ -69,10 +69,12 @@ jobs:
           tool: tauri-cli@2
 
       - name: Bundle
+        if: "!startsWith(github.ref, 'refs/tags/v')"
         working-directory: app
         run: cargo tauri build ${{ matrix.bundle_args }}
 
       - uses: actions/upload-artifact@v4
+        if: "!startsWith(github.ref, 'refs/tags/v')"
         with:
           name: prism-${{ matrix.name }}
           path: |
@@ -81,14 +83,22 @@ jobs:
             ${{ matrix.bundle_dir }}/dmg/*.dmg
           if-no-files-found: error
 
-      - name: Attach to release
+      # Releases: signed installers + update bundles + latest.json for the in-app updater.
+      - name: Bundle and publish release
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+        uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
-          files: |
-            ${{ matrix.bundle_dir }}/msi/*.msi
-            ${{ matrix.bundle_dir }}/nsis/*.exe
-            ${{ matrix.bundle_dir }}/dmg/*.dmg
+          projectPath: app
+          tauriScript: cargo tauri
+          args: ${{ matrix.bundle_args }} --config tauri.release.conf.json
+          tagName: ${{ github.ref_name }}
+          releaseName: Prism ${{ github.ref_name }}
+          releaseDraft: false
+          updaterJsonPreferNsis: true
 
   # The connection server (rendezvous + relay) for connecting by ID over the internet.
   server:

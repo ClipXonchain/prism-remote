@@ -100,6 +100,9 @@ struct Stored {
     settings: Settings,
     #[serde(default)]
     history: Vec<HistoryEntry>,
+    /// Device ID → certificate fingerprint (hex) of hosts we've connected to.
+    #[serde(default)]
+    known_hosts: std::collections::HashMap<String, String>,
 }
 
 /// Disk-backed store. Cheap to share behind an `Arc`.
@@ -142,9 +145,9 @@ impl Store {
         let data = match std::fs::read(&cfg_path) {
             Ok(bytes) => serde_json::from_slice::<Stored>(&bytes).unwrap_or_else(|e| {
                 tracing::warn!("config unreadable ({e}), starting fresh");
-                Stored { device_id: generate_device_id(), settings: Settings::default(), history: vec![] }
+                Stored { device_id: generate_device_id(), settings: Settings::default(), history: vec![], known_hosts: Default::default() }
             }),
-            Err(_) => Stored { device_id: generate_device_id(), settings: Settings::default(), history: vec![] },
+            Err(_) => Stored { device_id: generate_device_id(), settings: Settings::default(), history: vec![], known_hosts: Default::default() },
         };
 
         let cert_path = dir.join("identity.cert.der");
@@ -211,6 +214,21 @@ impl Store {
         }
         if let Err(e) = self.save() {
             tracing::warn!("saving history: {e}");
+        }
+    }
+
+    /// Fingerprint remembered for a host ID, if we've connected to it before.
+    pub fn known_host(&self, id: &str) -> Option<String> {
+        self.data.lock().known_hosts.get(id).cloned()
+    }
+
+    /// Trusts `fingerprint` as the identity of host `id` from now on.
+    pub fn remember_host(&self, id: &str, fingerprint: &str) {
+        let changed = self.data.lock().known_hosts.insert(id.to_string(), fingerprint.to_string()).as_deref() != Some(fingerprint);
+        if changed {
+            if let Err(e) = self.save() {
+                tracing::warn!("saving trusted devices: {e}");
+            }
         }
     }
 

@@ -11,6 +11,8 @@ This page explains how a Prism connection is protected, what risks remain, and t
 | **Certificate binding** | The password proof is tied to the host's certificate fingerprint, so a man-in-the-middle presenting a different key fails. Compare fingerprints in **Settings → Security**. |
 | **Two password slots** | **One-time password:** 8 characters, not case-sensitive, changes after every session, approved by the person at the computer by default. **Permanent password:** optional, case-sensitive, no approval, for unattended access. The viewer can't tell whether a permanent password is set. |
 | **Approval prompt** | One-time-password sessions must be accepted on the host within 30 seconds (Settings → Security → *Ask before someone connects*). |
+| **Trusted devices** | After the first successful connection, Prism remembers the device's identity (its certificate fingerprint). If a later connection presents a different one, Prism stops before sending any password proof and asks you. |
+| **Signed updates** | In-app updates are signed with the project's key and verified before installing, so a tampered download is rejected. |
 | **Rate limiting** | 5 wrong passwords from one address block it for one minute. The connection server also limits ID lookups. |
 | **Local bridge** | The viewer hands video to its window over a loopback-only WebSocket protected by a random token, so other local apps can't attach to it. |
 
@@ -19,7 +21,7 @@ This page explains how a Prism connection is protected, what risks remain, and t
 - **A permanent password gives full control without anyone approving.** Use 12 or more characters, don't reuse it, and remove it when you don't need unattended access.
 - **Your connection server sees metadata,** such as which IDs are online, public IP addresses and when connections happen, but never session content or passwords. Run your own. See [Connect from anywhere](connection-server.md).
 - **Opening the Prism port on your router** exposes it to the whole internet. Password checks and rate limits still apply, but a connection server or a VPN (Tailscale, WireGuard) is safer.
-- **Prism doesn't remember a host's identity yet.** It won't warn you if a device's key changes. For sensitive machines, compare fingerprints by hand. Trusted devices are on the roadmap.
+- **Trust on first use.** Prism remembers each device's identity the first time you connect and refuses to continue if it ever changes, asking you first. The very first connection can't be checked this way, so for sensitive machines compare fingerprints by hand once.
 - **Clipboard sync sends text both ways,** including any password you copy during a session. Turn it off in **Settings → Sessions** if that matters.
 - **The installers aren't code-signed or notarized yet.** Download them only from this repository's [Releases](https://github.com/ClipXonchain/prism-remote/releases).
 - **Keep-awake uses more power.** On battery, a laptop won't idle-sleep while Prism accepts connections.

@@ -391,6 +391,14 @@ impl Viewers {
             other => bail!("unexpected reply: {other:?}"),
         };
 
+        // ---- Trusted devices: the identity must match the one we saw before ----
+        let fp_hex = hex::encode(host_fp);
+        if self.store.known_host(&peer_id).is_some_and(|known| known != fp_hex) {
+            conn.close(3u32.into(), b"identity changed");
+            // Parsed by the UI, which asks the user before trusting the new identity.
+            bail!("IDENTITY_CHANGED|{peer_id}|{fp_hex}|{peer_name}");
+        }
+
         // ---- SPAKE2 ----
         // One exchange per password slot (one-time, permanent): we don't know
         // which one the person typed, and each SPAKE2 state is single-use.
@@ -416,6 +424,8 @@ impl Viewers {
                         conn.close(2u32.into(), b"host failed to prove the password");
                         bail!("The other device couldn't prove it knows the password — connection refused for your safety.");
                     }
+                    // Trust on first use: remember who this ID really is.
+                    self.store.remember_host(&peer_id, &fp_hex);
                     break;
                 }
                 HostMsg::AuthResult { ok: false, reason } => {

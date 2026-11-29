@@ -162,11 +162,13 @@ On a Windows 11 PC, streaming a 2560×1440 desktop at 1080p with a release build
 - [x] End-to-end encryption with SPAKE2 passwords and approval prompts
 - [x] Connect by ID over the internet (hole punching + encrypted relay)
 - [x] Keep-awake, screen wake and Wake-on-LAN
-- [ ] Trusted devices: remember each device's identity and warn if it changes
-- [ ] Hardware encoding (Media Foundation, NVENC, Quick Sync, VideoToolbox)
-- [ ] Windows service mode for the lock screen and UAC prompts
+- [x] Trusted devices: remember each device's identity and warn if it changes
+- [x] One-click in-app updates (signed)
+- [x] Open on startup, quietly in the tray
+- [ ] Hardware encoding (Media Foundation, NVENC, Quick Sync, VideoToolbox): lower delay and CPU use
+- [ ] Windows service mode: control the lock screen and UAC prompts, and reach a PC before anyone signs in
 - [ ] File transfer and remote audio
-- [ ] Code-signed and notarized installers
+- [ ] Code-signed and notarized installers: needs an Apple Developer account and a Windows signing certificate
 - [ ] Linux host and viewer
 
 Have an idea? [Open a feature request](https://github.com/ClipXonchain/prism-remote/issues/new/choose).
