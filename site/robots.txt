@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://clipxonchain.github.io/prism-remote/sitemap.xml

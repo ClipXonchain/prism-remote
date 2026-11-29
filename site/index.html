@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Prism Remote Desktop: fast, free, open-source remote desktop for Windows and macOS</title>
+  <meta name="description" content="Prism is a free, open-source remote desktop for Windows and macOS, built in Rust. Low latency, end-to-end encrypted, no account needed. Control a Mac from Windows or a PC from a Mac." />
+  <link rel="canonical" href="https://clipxonchain.github.io/prism-remote/" />
+  <meta name="theme-color" content="#5b49ff" />
+  <link rel="icon" type="image/png" href="assets/favicon.png" />
+  <link rel="apple-touch-icon" href="assets/icon-180.png" />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Prism Remote Desktop" />
+  <meta property="og:title" content="Prism: fast, free, open-source remote desktop" />
+  <meta property="og:description" content="Control a Mac from Windows or a PC from a Mac. Low latency, end-to-end encrypted, no account needed." />
+  <meta property="og:url" content="https://clipxonchain.github.io/prism-remote/" />
+  <meta property="og:image" content="https://clipxonchain.github.io/prism-remote/assets/social-preview.png" />
+  <meta property="og:image:width" content="1280" />
+  <meta property="og:image:height" content="640" />
+  <meta name="twitter:card" content="summary_large_image" />
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "Prism Remote Desktop",
+    "applicationCategory": "UtilitiesApplication",
+    "operatingSystem": "Windows 10, Windows 11, macOS 12.3+",
+    "description": "Fast, free and open-source remote desktop for Windows and macOS, built in Rust. Low latency, end-to-end encrypted, no account needed.",
+    "url": "https://clipxonchain.github.io/prism-remote/",
+    "downloadUrl": "https://github.com/ClipXonchain/prism-remote/releases/latest",
+    "softwareVersion": "0.2.1",
+    "license": "https://opensource.org/licenses/MIT",
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+    "image": "https://clipxonchain.github.io/prism-remote/assets/social-preview.png"
+  }
+  </script>
+
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="nav" id="nav">
+    <div class="wrap nav-inner">
+      <a class="brand" href="#" aria-label="Prism home"><img src="assets/icon.png" alt="" width="28" height="28" />Prism</a>
+      <nav class="links" aria-label="Main">
+        <a href="#features">Features</a>
+        <a href="#security">Security</a>
+        <a href="#anywhere">Anywhere</a>
+        <a href="#faq">FAQ</a>
+        <a href="https://github.com/ClipXonchain/prism-remote/tree/main/docs">Docs</a>
+      </nav>
+      <div class="nav-actions">
+        <a class="gh" href="https://github.com/ClipXonchain/prism-remote" aria-label="Prism on GitHub">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+          <span>GitHub</span><span class="stars" id="stars" hidden></span>
+        </a>
+        <a class="btn primary sm" href="#download">Download</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- Hero -->
+    <section class="hero">
+      <div class="wrap">
+        <p class="eyebrow"><span class="dot"></span>Free and open source · <span id="heroVersion">v0.2.1</span></p>
+        <h1>Remote desktop between Windows and Mac that feels like you're there.</h1>
+        <p class="lead">Prism lets you see and control another computer with very little delay. No account, no subscription, and no cloud you have to trust. Every session is encrypted end to end.</p>
+        <div class="cta" id="download">
+          <a class="btn primary lg" id="dlPrimary" href="https://github.com/ClipXonchain/prism-remote/releases/latest">
+            <span id="dlPrimaryLabel">Download Prism</span>
+          </a>
+          <a class="btn secondary lg" id="dlSecondary" href="https://github.com/ClipXonchain/prism-remote/releases/latest">All downloads</a>
+        </div>
+        <p class="fine" id="dlFine">Windows 10/11 and macOS 12.3+ (Apple Silicon and Intel). MIT licensed.</p>
+        <div class="shot hero-shot">
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="assets/home-dark.png" />
+            <img src="assets/home-light.png" alt="Prism home screen with this device's ID and one-time password, a form to control another device, nearby devices and live session quality" width="1500" height="1088" />
+          </picture>
+        </div>
+      </div>
+    </section>
+
+    <!-- Numbers -->
+    <section class="numbers" aria-label="Key facts">
+      <div class="wrap grid4">
+        <div><b>7 ms</b><span>to encode a 1080p frame</span></div>
+        <div><b>~1 ms</b><span>to decode it on the GPU</span></div>
+        <div><b>TLS 1.3</b><span>+ SPAKE2 on every session</span></div>
+        <div><b>0</b><span>accounts, ads or trackers</span></div>
+      </div>
+    </section>
+
+    <!-- Features -->
+    <section class="section" id="features">
+      <div class="wrap">
+        <h2>Everything you need, nothing you don't</h2>
+        <p class="sub">A small, focused app that gets out of the way and lets you work on the other computer.</p>
+        <div class="features">
+          <article>
+            <span class="ic"><svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></span>
+            <h3>Low latency</h3>
+            <p>Native screen capture, H.264 tuned for screen content, QUIC with BBR congestion control, and GPU decoding. Frames are dropped before encoding under load, so delay never piles up.</p>
+          </article>
+          <article>
+            <span class="ic"><svg viewBox="0 0 24 24"><path d="M7 4 3 8l4 4M3 8h13a4 4 0 0 1 0 8M17 20l4-4-4-4M21 16H8"/></svg></span>
+            <h3>Windows ⇄ macOS</h3>
+            <p>Ctrl and ⌘ swap automatically between platforms. Keys follow the physical layout, and double-click, drag, scroll and the clipboard work as expected on either side.</p>
+          </article>
+          <article>
+            <span class="ic"><svg viewBox="0 0 24 24"><path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.5 7.5 9.5 4.3-1 7.5-4.9 7.5-9.5V6z"/><path d="m9 12 2 2 4-4"/></svg></span>
+            <h3>Private by design</h3>
+            <p>TLS 1.3 on every connection. Passwords are checked with SPAKE2, so they never cross the network. You approve every one-time-password session.</p>
+          </article>
+          <article>
+            <span class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg></span>
+            <h3>Connect from anywhere</h3>
+            <p>Run the small self-hosted connection server and connect by 9-digit ID across the internet: peer-to-peer when possible, an encrypted relay when not.</p>
+          </article>
+          <article>
+            <span class="ic"><svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2 20 3M16 7l3 3M14 9l2 2"/></svg></span>
+            <h3>Unattended access</h3>
+            <p>Set a permanent password to reach your own machines. Prism keeps the host awake, wakes the screen when you connect, and can wake sleeping devices.</p>
+          </article>
+          <article>
+            <span class="ic"><svg viewBox="0 0 24 24"><path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12M11 11V4.5a1.5 1.5 0 0 1 3 0V12M14 11.5V6a1.5 1.5 0 0 1 3 0v8a6 6 0 0 1-6 6h-.6a6 6 0 0 1-4.6-2.2L3.5 15a1.5 1.5 0 0 1 2.3-1.9L8 15"/></svg></span>
+            <h3>Always in control</h3>
+            <p>A live banner shows who's connected, with Block control and End session one click away. If something blocks input, both sides are told why.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Session -->
+    <section class="section alt" id="session">
+      <div class="wrap split">
+        <div class="copy">
+          <h2>A session window that stays out of your way</h2>
+          <p class="sub">The toolbar hides while you work and comes back when you need it.</p>
+          <ul class="checks">
+            <li>Live latency, frame rate, bitrate and decode time</li>
+            <li>Speed, Balanced or Sharp quality, switchable any time</li>
+            <li>Multi-monitor picker and actual-size view</li>
+            <li>View-only mode, Task Manager / Force Quit, copy screenshot</li>
+            <li>Full screen with keyboard capture, so shortcuts reach the other computer</li>
+          </ul>
+        </div>
+        <div class="shot"><img src="assets/session.png" alt="A Prism session controlling a Mac from Windows, with the floating toolbar showing latency, frame rate and controls" width="1500" height="993" loading="lazy" /></div>
+      </div>
+    </section>
+
+    <!-- Security -->
+    <section class="section" id="security">
+      <div class="wrap split reverse">
+        <div class="copy">
+          <h2>Built to be trusted with your screen</h2>
+          <p class="sub">Remote access is sensitive. Prism is designed so that nobody, not even a relay server, can see your session or learn your password.</p>
+          <dl class="specs">
+            <div><dt>Encryption</dt><dd>TLS 1.3 over QUIC for video, input and clipboard</dd></div>
+            <div><dt>Passwords</dt><dd>SPAKE2: never sent, can't be brute-forced from a recording</dd></div>
+            <div><dt>Approval</dt><dd>Accept or decline every one-time-password session</dd></div>
+            <div><dt>Rate limit</dt><dd>5 wrong passwords block an address for a minute</dd></div>
+            <div><dt>Open source</dt><dd>MIT licensed; every release built in public by CI</dd></div>
+          </dl>
+          <a class="more" href="https://github.com/ClipXonchain/prism-remote/blob/main/docs/security.md">Read the security model, risks and limits →</a>
+        </div>
+        <div class="shot"><img src="assets/request.png" alt="Approval prompt: Office-Laptop wants to connect, with Accept and Decline and a countdown" width="1200" height="871" loading="lazy" /></div>
+      </div>
+    </section>
+
+    <!-- Anywhere -->
+    <section class="section alt" id="anywhere">
+      <div class="wrap">
+        <h2>Connect from anywhere, on your own terms</h2>
+        <p class="sub">On the same network, Prism finds devices automatically. For everywhere else, run a tiny connection server of your own. No port forwarding needed.</p>
+        <ol class="steps">
+          <li><b>Register</b><span>Each device keeps a light connection to your server under its 9-digit ID.</span></li>
+          <li><b>Introduce</b><span>When you connect, the server tells both sides each other's address.</span></li>
+          <li><b>Direct first</b><span>The devices punch through their routers and stream peer-to-peer at full speed.</span></li>
+          <li><b>Relay if needed</b><span>On strict networks the server relays traffic it can't decrypt.</span></li>
+        </ol>
+        <div class="code">
+          <div class="code-head"><span>Run the server with Docker</span><button class="copy-btn" data-copy="docker run -d --name prism-server --restart unless-stopped -p 47801:47801/udp -v prism-data:/data prism-server">Copy</button></div>
+          <pre><code>docker build -f deploy/Dockerfile -t prism-server .
+docker run -d --name prism-server --restart unless-stopped \
+  -p 47801:47801/udp -v prism-data:/data prism-server</code></pre>
+        </div>
+        <a class="more" href="https://github.com/ClipXonchain/prism-remote/blob/main/docs/connection-server.md">Full server guide: binary, systemd or Docker →</a>
+      </div>
+    </section>
+
+    <!-- Gallery -->
+    <section class="section" id="screens">
+      <div class="wrap">
+        <h2>Designed to feel calm and clear</h2>
+        <div class="gallery">
+          <figure><img src="assets/live.png" alt="Live session banner with Block control and End session" width="1200" height="871" loading="lazy" /><figcaption>See who's connected and take back control in one click.</figcaption></figure>
+          <figure><img src="assets/devices.png" alt="Nearby devices and recent connections with Wake and Reconnect" width="1200" height="871" loading="lazy" /><figcaption>Nearby devices appear automatically. Reconnect or wake them in one click.</figcaption></figure>
+          <figure><img src="assets/settings.png" alt="Connection settings including keep awake, wake from sleep and connection server status" width="1200" height="871" loading="lazy" /><figcaption>Plain, honest settings, with live status for internet access.</figcaption></figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section class="section alt" id="faq">
+      <div class="wrap narrow">
+        <h2>Questions</h2>
+        <details>
+          <summary>Is Prism really free?</summary>
+          <p>Yes. Prism is open source under the MIT license, with no paid tier, no account and no ads. The connection server is free to run yourself.</p>
+        </details>
+        <details>
+          <summary>Why does Windows or macOS warn when I open it?</summary>
+          <p>The installers aren't code-signed yet, which costs money each year. On Windows choose <i>More info → Run anyway</i>; on a Mac, right-click Prism and choose <i>Open</i>. Every release is built in public by GitHub Actions from the tagged source.</p>
+        </details>
+        <details>
+          <summary>What does a Mac need to be controlled?</summary>
+          <p>Allow Prism under <i>Screen Recording</i> and <i>Accessibility</i> in System Settings → Privacy &amp; Security. Prism asks for both and shows a warning until they're granted.</p>
+        </details>
+        <details>
+          <summary>How is this different from TeamViewer or AnyDesk?</summary>
+          <p>Prism is open source and needs no account or vendor cloud: devices connect directly, or through a server you run. Passwords never cross the network, and you can read every line of code. It's younger and does less (no file transfer or audio yet).</p>
+        </details>
+        <details>
+          <summary>How does it compare to RustDesk?</summary>
+          <p>RustDesk is excellent, more mature and supports many more platforms. Prism explores a different design: one QUIC connection with separate video and input streams, SPAKE2 password checks bound to the host's certificate, GPU decoding through WebCodecs, and a small, focused Windows and Mac app.</p>
+        </details>
+        <details>
+          <summary>Linux? Mobile? The Windows lock screen?</summary>
+          <p>Not yet. Linux, a Windows service for the lock screen and UAC prompts, hardware encoding, file transfer and audio are on the <a href="https://github.com/ClipXonchain/prism-remote#roadmap">roadmap</a>.</p>
+        </details>
+      </div>
+    </section>
+
+    <!-- Final CTA -->
+    <section class="final">
+      <div class="wrap">
+        <img src="assets/icon.png" alt="" width="64" height="64" />
+        <h2>Try Prism in two minutes</h2>
+        <p class="sub">Install it on both computers, share the ID and password, and connect.</p>
+        <div class="cta">
+          <a class="btn primary lg" id="dlPrimary2" href="https://github.com/ClipXonchain/prism-remote/releases/latest">Download Prism</a>
+          <a class="btn secondary lg" href="https://github.com/ClipXonchain/prism-remote/blob/main/docs/getting-started.md">Getting started guide</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="wrap foot">
+      <div class="brand small"><img src="assets/icon.png" alt="" width="22" height="22" />Prism Remote Desktop</div>
+      <nav aria-label="Footer">
+        <a href="https://github.com/ClipXonchain/prism-remote">GitHub</a>
+        <a href="https://github.com/ClipXonchain/prism-remote/releases">Releases</a>
+        <a href="https://github.com/ClipXonchain/prism-remote/tree/main/docs">Docs</a>
+        <a href="https://github.com/ClipXonchain/prism-remote/blob/main/SECURITY.md">Report a vulnerability</a>
+        <a href="https://github.com/ClipXonchain/prism-remote/blob/main/CHANGELOG.md">Changelog</a>
+      </nav>
+      <p class="fine">Free and open source under the MIT License.</p>
+    </div>
+  </footer>
+
+  <script src="main.js" defer></script>
+</body>
+</html>

@@ -18,6 +18,7 @@
 </p>
 
 <p align="center">
+  <a href="https://clipxonchain.github.io/prism-remote/"><b>Website</b></a> ·
   <a href="#features">Features</a> ·
   <a href="#install">Install</a> ·
   <a href="docs/getting-started.md">Getting started</a> ·
