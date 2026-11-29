@@ -79,8 +79,8 @@ a:hover { text-decoration: underline; }
 
 /* Hero */
 .hero { padding: 72px 0 24px; text-align: center; }
-.eyebrow { display: inline-flex; align-items: center; gap: 8px; margin: 0 0 20px; padding: 6px 12px; border-radius: 999px; font-size: 13.5px; font-weight: 500; color: var(--ink-2); background: var(--surface); border: 1px solid var(--hairline); }
-.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 18%, transparent); }
+.eyebrow { display: inline-block; max-width: 100%; margin: 0 0 20px; padding: 6px 12px; border-radius: 999px; font-size: 13.5px; font-weight: 500; color: var(--ink-2); background: var(--surface); border: 1px solid var(--hairline); }
+.dot { display: inline-block; vertical-align: middle; margin: -2px 8px 0 0; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 18%, transparent); }
 h1 { margin: 0 auto; max-width: 15em; font: 650 clamp(36px, 6vw, 62px)/1.06 var(--display); letter-spacing: -0.03em; }
 .lead { margin: 22px auto 0; max-width: 38em; font-size: clamp(17px, 2vw, 19.5px); color: var(--ink-2); }
 .cta { margin-top: 32px; display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
